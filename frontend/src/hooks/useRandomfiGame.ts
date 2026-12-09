@@ -87,7 +87,12 @@ function setStoredJwt(address: string, token: string | null) {
 
 export function useRandomfiGame() {
   const { address, isConnected, chain } = useAccount();
-  const { connect, connectors, isPending: isConnecting } = useConnect();
+  const {
+    connect,
+    connectors,
+    isPending: isConnecting,
+    error: connectError,
+  } = useConnect();
   const { disconnect } = useDisconnect();
   const { switchChain } = useSwitchChain();
   const { signMessageAsync } = useSignMessage();
@@ -105,6 +110,16 @@ export function useRandomfiGame() {
   useEffect(() => {
     setJwtToken(getStoredJwt(address));
   }, [address]);
+
+  useEffect(() => {
+    if (connectError) {
+      setErrorMessage(
+        connectError.message.includes("Provider not found")
+          ? "브라우저에 설치된 지갑이 없습니다. Coinbase Smart Wallet 또는 MetaMask 앱에서 열기를 이용해 주세요."
+          : connectError.message.split("\n")[0]
+      );
+    }
+  }, [connectError]);
 
   const fetchState = useCallback(async () => {
     try {
@@ -146,16 +161,41 @@ export function useRandomfiGame() {
   const isAuthenticated = Boolean(isConnected && address && jwtToken && apiState?.user);
   const isWrongNetwork = Boolean(isConnected && chain?.id !== targetChain.id);
 
+  const hasInjectedProvider =
+    typeof window !== "undefined" &&
+    Boolean((window as unknown as { ethereum?: unknown }).ethereum);
+
   // ---- Auth Actions ----
-  const handleConnect = useCallback(() => {
+  const connectInjected = useCallback(() => {
     setErrorMessage(null);
-    const injectedConnector = connectors[0];
+    const injectedConnector = connectors.find((c) => c.id === "injected") ?? connectors[0];
     if (!injectedConnector) {
-      setErrorMessage("브라우저에 MetaMask 또는 Base 호환 지갑 확장이 필요합니다.");
+      setErrorMessage("브라우저 지갑을 찾을 수 없습니다.");
       return;
     }
     connect({ connector: injectedConnector, chainId: targetChain.id });
   }, [connect, connectors]);
+
+  const connectCoinbase = useCallback(() => {
+    setErrorMessage(null);
+    const cbConnector =
+      connectors.find((c) => c.id === "coinbaseWalletSDK" || c.name.toLowerCase().includes("coinbase")) ??
+      connectors[1] ??
+      connectors[0];
+    if (!cbConnector) {
+      setErrorMessage("Coinbase Smart Wallet 커넥터를 불러올 수 없습니다.");
+      return;
+    }
+    connect({ connector: cbConnector, chainId: targetChain.id });
+  }, [connect, connectors]);
+
+  const handleConnect = useCallback(() => {
+    if (hasInjectedProvider) {
+      connectInjected();
+    } else {
+      connectCoinbase();
+    }
+  }, [hasInjectedProvider, connectInjected, connectCoinbase]);
 
   const handleSignIn = useCallback(async () => {
     if (!address) {
@@ -490,7 +530,10 @@ export function useRandomfiGame() {
     lastTxHash,
     statusMessage,
     errorMessage,
+    hasInjectedProvider,
     handleConnect,
+    connectInjected,
+    connectCoinbase,
     handleSignIn,
     handleDisconnect,
     handleSwitchNetwork,

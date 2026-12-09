@@ -23,6 +23,7 @@ import { DocsModal, DocsTab } from "./components/DocsModal";
 import { OnchainXray } from "./components/OnchainXray";
 import { RoundCompareBoard } from "./components/RoundCompareBoard";
 import { RoundHistoryModal } from "./components/RoundHistoryModal";
+import { WalletConnectModal } from "./components/WalletConnectModal";
 import { WithdrawModal } from "./components/WithdrawModal";
 import { useRandomfiGame } from "./hooks/useRandomfiGame";
 import {
@@ -50,6 +51,7 @@ export default function App() {
   const [isRollingDice, setIsRollingDice] = useState(false);
   const [confettiKey, setConfettiKey] = useState(0);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [walletModalOpen, setWalletModalOpen] = useState(false);
   const [brandKitOpen, setBrandKitOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [docsOpen, setDocsOpen] = useState(false);
@@ -259,7 +261,7 @@ export default function App() {
               ) : (
                 <button
                   type="button"
-                  onClick={game.handleConnect}
+                  onClick={() => setWalletModalOpen(true)}
                   disabled={game.isConnecting}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-blue-500 px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-blue-500/25 transition hover:bg-blue-400 disabled:opacity-60"
                 >
@@ -322,7 +324,7 @@ export default function App() {
             </div>
             <button
               type="button"
-              onClick={game.isConnected ? game.handleSignIn : game.handleConnect}
+              onClick={() => (game.isConnected ? void game.handleSignIn() : setWalletModalOpen(true))}
               disabled={game.isBusy || game.isConnecting}
               className="shrink-0 rounded-xl bg-blue-500 px-4 py-2.5 text-xs font-extrabold text-white shadow-md shadow-blue-500/25 transition hover:bg-blue-400 disabled:opacity-60"
             >
@@ -568,7 +570,13 @@ export default function App() {
                   ) : (
                     <button
                       type="button"
-                      onClick={() => game.enterRound(guess, tier)}
+                      onClick={() => {
+                        if (!game.isConnected) {
+                          setWalletModalOpen(true);
+                          return;
+                        }
+                        void game.enterRound(guess, tier);
+                      }}
                       disabled={game.isBusy}
                       className="w-full rounded-xl bg-gradient-to-r from-blue-500 to-indigo-500 px-5 py-3 text-sm font-extrabold text-white shadow-lg shadow-blue-500/25 transition hover:from-blue-400 hover:to-indigo-400 active:scale-[0.99] disabled:opacity-60 sm:w-auto"
                     >
@@ -594,6 +602,15 @@ export default function App() {
       </main>
 
       {/* Modals */}
+      <WalletConnectModal
+        open={walletModalOpen}
+        onClose={() => setWalletModalOpen(false)}
+        hasInjectedProvider={game.hasInjectedProvider}
+        isConnecting={game.isConnecting}
+        onConnectInjected={game.connectInjected}
+        onConnectCoinbase={game.connectCoinbase}
+      />
+
       <WithdrawModal
         open={withdrawOpen}
         onClose={() => setWithdrawOpen(false)}

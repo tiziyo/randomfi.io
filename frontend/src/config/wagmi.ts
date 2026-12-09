@@ -1,6 +1,6 @@
 import { createConfig, http } from "wagmi";
 import { base, baseSepolia } from "wagmi/chains";
-import { injected } from "wagmi/connectors";
+import { coinbaseWallet, injected } from "wagmi/connectors";
 
 export const TARGET_CHAIN_KEY =
   (import.meta.env.VITE_TARGET_CHAIN as "baseSepolia" | "base" | undefined) || "baseSepolia";
@@ -18,7 +18,14 @@ export const EXPLORER_BASE_URL =
 
 export const wagmiConfig = createConfig({
   chains: [baseSepolia, base],
-  connectors: [injected()],
+  connectors: [
+    injected(),
+    coinbaseWallet({
+      appName: "RandomFi",
+      appLogoUrl: "https://randomfi.io/brand/randomfi-logo-192.png",
+      preference: "all",
+    }),
+  ],
   transports: {
     [baseSepolia.id]: http("https://sepolia.base.org"),
     [base.id]: http("https://mainnet.base.org"),
