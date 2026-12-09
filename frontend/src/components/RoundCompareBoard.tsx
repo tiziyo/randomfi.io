@@ -29,6 +29,15 @@ function formatCountdown(secondsLeft: number): string {
   return [h, m, s].map((v) => v.toString().padStart(2, "0")).join(":");
 }
 
+function formatLocalTime(unixSeconds: number): string {
+  return new Date(unixSeconds * 1000).toLocaleTimeString("ko-KR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+}
+
 export function RoundCompareBoard({
   previousRound,
   previousEntry,
@@ -288,6 +297,79 @@ export function RoundCompareBoard({
                   </div>
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Row 3: Upcoming Next Round (Identical 6-column Lottery Layout) */}
+      <div className="rounded-2xl border border-dashed border-slate-700/80 bg-slate-900/50 p-4 sm:p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-2 text-xs font-bold text-slate-300">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-400/30 bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-300">
+              <Clock className="h-3 w-3" />
+              다음 회차 예정
+            </span>
+          </div>
+          <span className="text-xs text-slate-400">
+            예상 시작 시각:{" "}
+            <strong className="font-mono-num text-slate-200">
+              {formatLocalTime(currentRound.endTime)}
+            </strong>{" "}
+            ({canResolve ? "현재 회차 추첨 즉시 시작" : `${formatCountdown(secondsLeft)} 후`})
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {/* 1. 회차수 */}
+          <div className="rounded-xl border border-slate-800/80 bg-slate-950/50 p-3">
+            <div className="text-[11px] text-slate-500">회차수</div>
+            <div className="font-mono-num mt-1 text-xl font-extrabold text-slate-300">
+              제 {currentRound.roundId + 1}회
+            </div>
+          </div>
+
+          {/* 2. 누적 상금 풀 */}
+          <div className="rounded-xl border border-slate-800/80 bg-slate-950/50 p-3">
+            <div className="text-[11px] text-slate-500">누적 상금 풀</div>
+            <div className="font-mono-num mt-1 text-lg font-extrabold text-slate-400">
+              0 <span className="text-xs font-semibold text-slate-500">{TOKEN_SYMBOL}</span>
+            </div>
+          </div>
+
+          {/* 3. 참가자 수 */}
+          <div className="rounded-xl border border-slate-800/80 bg-slate-950/50 p-3">
+            <div className="text-[11px] text-slate-500">참가자 수</div>
+            <div className="font-mono-num mt-1 text-lg font-extrabold text-slate-400">
+              0<span className="ml-0.5 text-xs font-medium text-slate-500">명</span>
+            </div>
+          </div>
+
+          {/* 4. 당첨 숫자 */}
+          <div className="rounded-xl border border-slate-800/80 bg-slate-950/50 p-3">
+            <div className="text-[11px] text-slate-500">당첨 숫자</div>
+            <div className="mt-1 flex items-center gap-2">
+              <span className="font-mono-num inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-700 bg-slate-900 text-base font-black text-slate-500">
+                ?
+              </span>
+              <span className="text-[11px] text-slate-500">오픈 전</span>
+            </div>
+          </div>
+
+          {/* 5. 내 선택 */}
+          <div className="rounded-xl border border-slate-800/80 bg-slate-950/50 p-3">
+            <div className="text-[11px] text-slate-500">내 선택</div>
+            <div className="mt-1 text-xs font-semibold text-slate-500">오픈 후 참여 가능</div>
+          </div>
+
+          {/* 6. 예상 시작 시간 */}
+          <div className="rounded-xl border border-indigo-500/20 bg-indigo-950/20 p-3">
+            <div className="text-[11px] text-indigo-300">예상 시작 시간</div>
+            <div className="font-mono-num mt-1 text-base font-extrabold text-indigo-200">
+              {formatLocalTime(currentRound.endTime)}
+            </div>
+            <div className="text-[10px] text-slate-400">
+              {canResolve ? "추첨 완료 시 즉시 시작" : `${formatCountdown(secondsLeft)} 남음`}
             </div>
           </div>
         </div>
