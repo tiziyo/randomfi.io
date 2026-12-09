@@ -47,6 +47,8 @@ export default function App() {
 
   const [guess, setGuess] = useState<number>(42);
   const [tier, setTier] = useState<TierId>(1);
+  const [isRollingDice, setIsRollingDice] = useState(false);
+  const [confettiKey, setConfettiKey] = useState(0);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [brandKitOpen, setBrandKitOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -58,6 +60,19 @@ export default function App() {
     const id = window.setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 1000);
     return () => window.clearInterval(id);
   }, []);
+
+  // Trigger lightweight CSS confetti burst on celebratory status updates
+  useEffect(() => {
+    if (
+      game.statusMessage &&
+      (game.statusMessage.includes("지급되었습니다") ||
+        game.statusMessage.includes("기록되었습니다") ||
+        game.statusMessage.includes("적립되었습니다") ||
+        game.statusMessage.includes("전송되었습니다"))
+    ) {
+      setConfettiKey((k) => k + 1);
+    }
+  }, [game.statusMessage]);
 
   const secondsLeft = Math.max(0, game.currentRound.endTime - nowSec);
   const canResolve = !game.currentRound.resolved && secondsLeft === 0;
@@ -78,7 +93,26 @@ export default function App() {
   });
 
   const handleRandomPick = () => {
-    setGuess(Math.floor(Math.random() * 100));
+    if (isRollingDice) return;
+    setIsRollingDice(true);
+    let ticks = 0;
+    const timer = window.setInterval(() => {
+      ticks += 1;
+      setGuess(Math.floor(Math.random() * 100));
+      if (ticks >= 9) {
+        window.clearInterval(timer);
+        setIsRollingDice(false);
+      }
+    }, 48);
+  };
+
+  const tierBallClass =
+    tier === 0 ? "lotto-ball-emerald" : tier === 1 ? "lotto-ball-blue" : "lotto-ball-wild";
+
+  const tierEmoji: Record<TierId, string> = {
+    0: "🛡️",
+    1: "⚡",
+    2: "🔥",
   };
 
   const openHistoryModal = () => {
@@ -93,6 +127,28 @@ export default function App() {
 
   return (
     <div className="bg-mesh-canvas min-h-screen text-slate-100">
+      {/* Lightweight Celebration Confetti Burst */}
+      {confettiKey > 0 && (
+        <div key={confettiKey} aria-hidden="true">
+          {[
+            { left: "18%", bg: "#38bdf8", delay: "0ms" },
+            { left: "28%", bg: "#34d399", delay: "60ms" },
+            { left: "38%", bg: "#f472b6", delay: "30ms" },
+            { left: "48%", bg: "#fbbf24", delay: "90ms" },
+            { left: "58%", bg: "#60a5fa", delay: "40ms" },
+            { left: "68%", bg: "#c084fc", delay: "80ms" },
+            { left: "78%", bg: "#2dd4bf", delay: "20ms" },
+            { left: "86%", bg: "#f97316", delay: "70ms" },
+          ].map((c, idx) => (
+            <span
+              key={idx}
+              className="confetti-piece"
+              style={{ left: c.left, backgroundColor: c.bg, animationDelay: c.delay }}
+            />
+          ))}
+        </div>
+      )}
+
       {/* Top Navigation — Mobile-Optimized Glass Header */}
       <header className="sticky top-0 z-20 border-b border-white/[0.08] bg-slate-950/80 backdrop-blur-xl">
         <div className="mx-auto max-w-6xl px-3.5 py-3 sm:px-6">
@@ -378,10 +434,11 @@ export default function App() {
                     <button
                       type="button"
                       onClick={handleRandomPick}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-slate-800/80 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-blue-400 hover:text-white"
+                      disabled={isRollingDice}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-3 py-1.5 text-xs font-bold text-cyan-200 transition hover:bg-cyan-500/20 active:scale-95 disabled:opacity-70"
                     >
-                      <Dices className="h-3.5 w-3.5 text-blue-400" />
-                      랜덤 추천
+                      <Dices className={`h-3.5 w-3.5 text-cyan-300 ${isRollingDice ? "animate-spin" : ""}`} />
+                      {isRollingDice ? "돌리는 중..." : "🎲 럭키 룰렛"}
                     </button>
                   </div>
 
@@ -396,7 +453,11 @@ export default function App() {
                       onChange={(e) => setGuess(Number(e.target.value))}
                       className="randomfi-slider h-2 flex-1"
                     />
-                    <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-xl border border-blue-500/40 bg-slate-950 font-mono-num text-2xl font-extrabold text-blue-400 sm:h-14 sm:w-20 sm:text-3xl">
+                    <div
+                      className={`lotto-ball ${tierBallClass} h-14 w-14 shrink-0 text-2xl transition-transform duration-150 sm:h-16 sm:w-16 sm:text-3xl ${
+                        isRollingDice ? "scale-110" : ""
+                      }`}
+                    >
                       {guess.toString().padStart(2, "0")}
                     </div>
                   </div>
@@ -414,14 +475,16 @@ export default function App() {
                           type="button"
                           onClick={() => setTier(t.id)}
                           aria-pressed={active}
-                          className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition sm:rounded-2xl sm:p-3.5 ${
+                          className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition duration-200 hover:-translate-y-0.5 sm:rounded-2xl sm:p-3.5 ${
                             active
-                              ? `${t.accentClass} ring-2 ring-inset ring-white/15`
-                              : "border-white/[0.07] bg-slate-950/60 text-slate-300 hover:border-slate-700"
+                              ? `${t.accentClass} scale-[1.02] ring-2 ring-inset ring-white/20 shadow-lg`
+                              : "border-white/[0.07] bg-slate-950/60 text-slate-300 hover:border-slate-600"
                           }`}
                         >
                           <div className="flex w-full items-center justify-between gap-1">
-                            <span className="text-xs font-extrabold sm:text-sm">{t.name}</span>
+                            <span className="text-xs font-extrabold sm:text-sm">
+                              {tierEmoji[t.id]} {t.name}
+                            </span>
                             <span className="font-mono-num rounded bg-slate-950/80 px-1.5 py-0.5 text-[10px] font-bold sm:text-xs">
                               {t.weight}x
                             </span>

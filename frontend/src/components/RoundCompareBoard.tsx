@@ -123,7 +123,7 @@ export function RoundCompareBoard({
             <div className="rounded-xl border border-blue-500/30 bg-blue-950/30 p-3">
               <div className="text-[11px] text-blue-300">당첨 숫자</div>
               <div className="mt-1 flex items-center gap-2">
-                <span className="font-mono-num inline-flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-blue-400 to-indigo-500 text-base font-black text-white shadow-md shadow-blue-500/30">
+                <span className="lotto-ball lotto-ball-blue h-10 w-10 text-base">
                   {previousRound.winningNumber.toString().padStart(2, "0")}
                 </span>
                 {prevDist !== null && (
@@ -229,8 +229,8 @@ export function RoundCompareBoard({
           {/* 2. 누적 상금 풀 */}
           <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
             <div className="text-[11px] text-slate-400">누적 상금 풀</div>
-            <div className="font-mono-num mt-1 text-lg font-extrabold text-emerald-300">
-              {formatRfi(currentRound.totalPoolRfi)}{" "}
+            <div className="font-mono-num mt-1 text-lg font-extrabold">
+              <span className="text-jackpot">{formatRfi(currentRound.totalPoolRfi)}</span>{" "}
               <span className="text-xs font-semibold text-slate-400">{TOKEN_SYMBOL}</span>
             </div>
           </div>
@@ -248,11 +248,9 @@ export function RoundCompareBoard({
           <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
             <div className="text-[11px] text-slate-400">당첨 숫자</div>
             <div className="mt-1 flex items-center gap-2">
-              <span className="font-mono-num inline-flex h-9 w-9 items-center justify-center rounded-full border border-dashed border-blue-400/50 bg-blue-500/10 text-base font-black text-blue-300">
-                ?
-              </span>
-              <span className="text-[11px] text-slate-400">
-                {canResolve ? "추첨 가능" : "추첨 대기"}
+              <span className="lotto-ball lotto-ball-mystery h-10 w-10 text-base">?</span>
+              <span className="text-[11px] text-slate-300">
+                {canResolve ? "추첨 가능!" : "추첨 대기"}
               </span>
             </div>
           </div>
@@ -293,13 +291,21 @@ export function RoundCompareBoard({
                 </button>
               ) : (
                 <div className="space-y-1.5">
-                  <div className="font-mono-num text-base font-extrabold text-blue-300">
+                  <div
+                    className={`font-mono-num text-base font-extrabold ${
+                      secondsLeft <= 60 ? "animate-pulse text-amber-300" : "text-blue-300"
+                    }`}
+                  >
                     {formatCountdown(secondsLeft)}
                   </div>
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
                     <div
                       style={{ width: `${elapsedPct}%` }}
-                      className="h-full rounded-full bg-gradient-to-r from-blue-500 to-emerald-400 transition-all duration-1000"
+                      className={`h-full rounded-full transition-all duration-1000 ${
+                        secondsLeft <= 60
+                          ? "bg-gradient-to-r from-amber-400 to-rose-500"
+                          : "bg-gradient-to-r from-blue-500 to-emerald-400"
+                      }`}
                     />
                   </div>
                 </div>
