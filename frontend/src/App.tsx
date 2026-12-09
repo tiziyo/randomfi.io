@@ -446,10 +446,27 @@ export default function App() {
                       #{guess.toString().padStart(2, "0")}번 적중 시 예상 당첨금
                     </div>
                     <p className="text-[11px] text-slate-400">
-                      현재 풀({formatRfi(payoutEstimate.projectedPoolRfi)} {TOKEN_SYMBOL}) · 예상 지분{" "}
-                      <span className="font-mono-num font-semibold text-slate-200">
-                        {payoutEstimate.sharePercent.toFixed(1)}%
-                      </span>
+                      {payoutEstimate.isSoloWin ? (
+                        <>
+                          주변 경쟁자 0명 → <strong className="text-emerald-200">풀 100% 독식!</strong>{" "}
+                          (경쟁 발생 시 가중치{" "}
+                          <strong className="font-mono-num text-white">
+                            {payoutEstimate.myWeight}x
+                          </strong>{" "}
+                          적용)
+                        </>
+                      ) : (
+                        <>
+                          현재 풀({formatRfi(payoutEstimate.projectedPoolRfi)} {TOKEN_SYMBOL}) ·{" "}
+                          <strong className="font-mono-num text-white">
+                            {payoutEstimate.myWeight}x
+                          </strong>{" "}
+                          가중치 예상 지분{" "}
+                          <span className="font-mono-num font-semibold text-slate-200">
+                            {payoutEstimate.sharePercent.toFixed(1)}%
+                          </span>
+                        </>
+                      )}
                     </p>
                   </div>
                   <div className="flex items-baseline gap-2 sm:text-right">

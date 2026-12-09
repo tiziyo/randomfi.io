@@ -144,6 +144,8 @@ export function estimatePayout(params: {
   estimatedPayoutRfi: number;
   multiplier: number;
   sharePercent: number;
+  isSoloWin: boolean;
+  myWeight: number;
 } {
   const { totalPoolRfi, entryFeeRfi, buckets, guess, tier, alreadyEntered } = params;
   const projectedPoolRfi = alreadyEntered ? totalPoolRfi : totalPoolRfi + entryFeeRfi;
@@ -179,5 +181,7 @@ export function estimatePayout(params: {
     estimatedPayoutRfi,
     multiplier,
     sharePercent: shareRatio * 100,
+    isSoloWin: otherWinningWeight === 0,
+    myWeight,
   };
 }

@@ -32,7 +32,43 @@ const FAUCET_COOLDOWN_SECONDS = Number(process.env.FAUCET_COOLDOWN_SECONDS || "8
 const ENTRY_FEE_RFI = Number(process.env.ENTRY_FEE_RFI || "10");
 const ROUND_DURATION_SECONDS = Number(process.env.ROUND_DURATION_SECONDS || "600");
 const MIN_WITHDRAW_RFI = Number(process.env.MIN_WITHDRAW_RFI || "100");
+const MAX_WITHDRAW_RFI = Number(process.env.MAX_WITHDRAW_RFI || "10000");
 const VOUCHER_TTL_SECONDS = 900; // 15 minutes
+
+// Lightweight in-memory sliding-window rate limiter (no external dependency)
+function createRateLimiter(windowMs: number, maxRequests: number, errorMessage: string) {
+  const hits = new Map<string, number[]>();
+  return (req: Request, res: Response, next: NextFunction) => {
+    const ip = req.ip || req.socket.remoteAddress || "unknown";
+    const now = Date.now();
+    const recent = (hits.get(ip) || []).filter((t) => now - t < windowMs);
+    if (recent.length >= maxRequests) {
+      res.status(429).json({ error: errorMessage });
+      return;
+    }
+    recent.push(now);
+    hits.set(ip, recent);
+    // Periodic cleanup to avoid unbounded memory growth
+    if (hits.size > 5000) {
+      for (const [k, v] of hits.entries()) {
+        if (v.every((t) => now - t >= windowMs)) hits.delete(k);
+      }
+    }
+    next();
+  };
+}
+
+const authLimiter = createRateLimiter(60_000, 20, "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.");
+const faucetLimiter = createRateLimiter(
+  Math.max(60_000, FAUCET_COOLDOWN_SECONDS * 1000),
+  5,
+  "동일 네트워크에서 무료 충전 요청 한도를 초과했습니다. 잠시 후 다시 시도해 주세요."
+);
+const withdrawLimiter = createRateLimiter(
+  60_000,
+  5,
+  "출금 요청이 너무 빈번합니다. 1분 후 다시 시도해 주세요."
+);
 
 const TIER_TOLERANCE = [20, 8, 2];
 const TIER_WEIGHT = [1, 3, 10];
@@ -129,13 +165,14 @@ async function start() {
   await database.init(ROUND_DURATION_SECONDS);
 
   const app = express();
+  app.set("trust proxy", 1);
   app.use(
     cors({
       origin: CORS_ORIGIN === "*" ? true : CORS_ORIGIN.split(",").map((s) => s.trim()),
       credentials: false,
     })
   );
-  app.use(express.json());
+  app.use(express.json({ limit: "16kb" }));
 
   function ensureUser(wallet: string): UserRow {
     const normalized = getAddress(wallet);
@@ -277,7 +314,7 @@ async function start() {
     });
   });
 
-  app.get("/api/auth/nonce", (req, res) => {
+  app.get("/api/auth/nonce", authLimiter, (req, res) => {
     const rawAddr = String(req.query.address || "");
     if (!isAddress(rawAddr)) {
       res.status(400).json({ error: "유효한 지갑 주소가 아닙니다." });
@@ -296,7 +333,7 @@ async function start() {
     });
   });
 
-  app.post("/api/auth/verify", async (req, res) => {
+  app.post("/api/auth/verify", authLimiter, async (req, res) => {
     try {
       const { address: rawAddr, signature } = req.body as {
         address?: string;
@@ -442,7 +479,7 @@ async function start() {
     });
   });
 
-  app.post("/api/faucet", requireAuth, (req: AuthedRequest, res) => {
+  app.post("/api/faucet", faucetLimiter, requireAuth, (req: AuthedRequest, res) => {
     const address = req.walletAddress!;
     const user = ensureUser(address);
     const now = Math.floor(Date.now() / 1000);
@@ -675,7 +712,11 @@ async function start() {
 
   // ---- Hybrid EIP-712 On-Chain Withdrawal Endpoints ----
 
-  app.post("/api/withdraw/request", requireAuth, async (req: AuthedRequest, res) => {
+  app.post("/api/withdraw/request", withdrawLimiter, requireAuth, async (req: AuthedRequest, res) => {
+    let deductedAddress: string | null = null;
+    let deductedAmount = 0;
+    let insertedNonce = 0;
+
     try {
       if (!TOKEN_ADDRESS || !isAddress(TOKEN_ADDRESS) || !claimSignerAccount) {
         res.status(503).json({
@@ -690,6 +731,12 @@ async function start() {
       if (!Number.isFinite(amount) || amount < MIN_WITHDRAW_RFI) {
         res.status(400).json({
           error: `최소 출금 수량은 ${MIN_WITHDRAW_RFI} RFI입니다.`,
+        });
+        return;
+      }
+      if (amount > MAX_WITHDRAW_RFI) {
+        res.status(400).json({
+          error: `1회 최대 출금 한도는 ${MAX_WITHDRAW_RFI} RFI입니다.`,
         });
         return;
       }
@@ -717,6 +764,9 @@ async function start() {
         [address, roundedAmount, amountWei.toString(), deadline, now]
       );
       const nonce = database.lastInsertRowId();
+      deductedAddress = address;
+      deductedAmount = roundedAmount;
+      insertedNonce = nonce;
 
       // Sign EIP-712 Claim voucher matching RandomfiToken.sol
       const signature = await claimSignerAccount.signTypedData({
@@ -760,6 +810,25 @@ async function start() {
         dbBalance: newBalance,
       });
     } catch (err) {
+      // Roll back DB balance immediately if voucher signing failed before response
+      if (deductedAddress && deductedAmount > 0) {
+        try {
+          const u = ensureUser(deductedAddress);
+          const restored = Number((Number(u.db_balance) + deductedAmount).toFixed(4));
+          database.run("UPDATE users SET db_balance = ? WHERE wallet_address = ?", [
+            restored,
+            deductedAddress,
+          ]);
+          if (insertedNonce > 0) {
+            database.run("UPDATE withdrawals SET status = 'FAILED' WHERE nonce = ?", [
+              insertedNonce,
+            ]);
+          }
+          database.persist();
+        } catch {
+          // ignore secondary rollback error
+        }
+      }
       res.status(500).json({
         error: err instanceof Error ? err.message : "출금 바우처 생성에 실패했습니다.",
       });
