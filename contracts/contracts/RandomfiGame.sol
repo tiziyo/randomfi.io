@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import "@openzeppelin/contracts/access/Ownable.sol";
 
 /**
  * @title RandomfiGame
- * @notice Daily on-chain number arena designed for Base.
- *         Players pick a number (0-99) and a risk tier (Safe / Balanced / Wild) once per round.
+ * @notice Daily on-chain number arena powered by the RFI ERC-20 token on Base.
+ *         Players claim free RFI from the faucet, pick a number (0-99) and a risk tier
+ *         (Safe / Balanced / Wild) once per round.
  *         When a round ends, anyone can trigger permissionless resolution.
- *         Winners share the round's ETH prize pool weighted by their risk tier.
+ *         Winners share the round's RFI prize pool weighted by their risk tier.
  *         If nobody wins, the entire prize pool rolls over into the next round as a jackpot!
  * @dev    Uses O(1) settlement via guessTierCounts so gas remains constant regardless of player count.
  *         _generateRandomNumber is virtual so Pyth Entropy / Chainlink VRF can be plugged in for mainnet.
  */
 contract RandomfiGame is ReentrancyGuard, Ownable {
+    using SafeERC20 for IERC20;
+
     enum Tier {
         Safe,      // ±20 circular range (41/100 chance), weight 1x
         Balanced,  // ±8  circular range (17/100 chance), weight 3x
@@ -49,6 +54,7 @@ contract RandomfiGame is ReentrancyGuard, Ownable {
     uint256 public constant BALANCED_WEIGHT = 3;
     uint256 public constant WILD_WEIGHT = 10;
 
+    IERC20 public immutable rfiToken;
     uint256 public entryFee;
     uint256 public roundDuration;
     uint256 public currentRoundId;
@@ -76,8 +82,8 @@ contract RandomfiGame is ReentrancyGuard, Ownable {
     event RewardClaimed(uint256 indexed roundId, address indexed player, uint256 amount);
     event ConfigUpdated(uint256 entryFee, uint256 roundDuration);
 
+    error InvalidTokenAddress();
     error InvalidGuess();
-    error InvalidEntryFee();
     error AlreadyEntered();
     error RoundNotEnded();
     error RoundAlreadyResolved();
@@ -85,24 +91,24 @@ contract RandomfiGame is ReentrancyGuard, Ownable {
     error NoEntryFound();
     error AlreadyClaimed();
     error NotAWinner();
-    error TransferFailed();
     error InvalidConfig();
 
-    constructor(uint256 _entryFee, uint256 _roundDuration) Ownable(msg.sender) {
+    constructor(address _rfiToken, uint256 _entryFee, uint256 _roundDuration) Ownable(msg.sender) {
+        if (_rfiToken == address(0)) revert InvalidTokenAddress();
         if (_entryFee == 0 || _roundDuration < 60) revert InvalidConfig();
+        rfiToken = IERC20(_rfiToken);
         entryFee = _entryFee;
         roundDuration = _roundDuration;
         _startNewRound(0);
     }
 
     /**
-     * @notice Enter the active round with a guess (0-99) and risk tier.
-     *         If the current round has already passed its endTime, it is automatically resolved
-     *         and the player enters the newly started round seamlessly.
+     * @notice Enter the active round with a guess (0-99) and risk tier using RFI ERC-20 tokens.
+     *         Caller must approve this contract for at least `entryFee` RFI beforehand.
+     *         If the current round has passed its endTime, it is automatically resolved first.
      */
-    function enterRound(uint8 guess, Tier tier) external payable nonReentrant {
+    function enterRound(uint8 guess, Tier tier) external nonReentrant {
         if (guess > 99) revert InvalidGuess();
-        if (msg.value != entryFee) revert InvalidEntryFee();
 
         // Auto-resolve expired round so gameplay never stalls
         if (block.timestamp >= rounds[currentRoundId].endTime && !rounds[currentRoundId].resolved) {
@@ -112,6 +118,9 @@ contract RandomfiGame is ReentrancyGuard, Ownable {
         uint256 roundId = currentRoundId;
         if (entries[roundId][msg.sender].exists) revert AlreadyEntered();
 
+        uint256 fee = entryFee;
+        rfiToken.safeTransferFrom(msg.sender, address(this), fee);
+
         entries[roundId][msg.sender] = Entry({
             guess: guess,
             tier: tier,
@@ -120,7 +129,7 @@ contract RandomfiGame is ReentrancyGuard, Ownable {
         });
 
         Round storage r = rounds[roundId];
-        r.totalPool += msg.value;
+        r.totalPool += fee;
         r.totalParticipants += 1;
 
         roundBuckets[roundId][guess / 10] += 1;
@@ -138,7 +147,7 @@ contract RandomfiGame is ReentrancyGuard, Ownable {
         }
         lastPlayedRound[msg.sender] = roundId;
 
-        emit Entered(roundId, msg.sender, guess, tier, msg.value, currentStreak[msg.sender]);
+        emit Entered(roundId, msg.sender, guess, tier, fee, currentStreak[msg.sender]);
     }
 
     /**
@@ -154,7 +163,7 @@ contract RandomfiGame is ReentrancyGuard, Ownable {
     }
 
     /**
-     * @notice Claim ETH reward for a resolved winning round (Pull-Payment pattern).
+     * @notice Claim RFI token reward for a resolved winning round (Pull-Payment pattern).
      */
     function claimReward(uint256 roundId) external nonReentrant {
         Round storage r = rounds[roundId];
@@ -173,14 +182,13 @@ contract RandomfiGame is ReentrancyGuard, Ownable {
         e.claimed = true;
         totalWins[msg.sender] += 1;
 
-        (bool success, ) = payable(msg.sender).call{value: reward}("");
-        if (!success) revert TransferFailed();
+        rfiToken.safeTransfer(msg.sender, reward);
 
         emit RewardClaimed(roundId, msg.sender, reward);
     }
 
     /**
-     * @notice Owner can update entryFee and roundDuration for future rounds.
+     * @notice Owner can update entryFee (in RFI wei) and roundDuration for future rounds.
      *         Does not alter the currently running round's endTime.
      */
     function updateConfig(uint256 _entryFee, uint256 _roundDuration) external onlyOwner {

@@ -1,6 +1,13 @@
 export const randomfiAbi = [
   {
     type: "function",
+    name: "rfiToken",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "address" }],
+  },
+  {
+    type: "function",
     name: "currentRoundId",
     stateMutability: "view",
     inputs: [],
@@ -110,7 +117,7 @@ export const randomfiAbi = [
   {
     type: "function",
     name: "enterRound",
-    stateMutability: "payable",
+    stateMutability: "nonpayable",
     inputs: [
       { name: "guess", type: "uint8" },
       { name: "tier", type: "uint8" },

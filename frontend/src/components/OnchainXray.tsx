@@ -1,13 +1,14 @@
 import { useEffect, useRef } from "react";
 import { ExternalLink, HelpCircle, ShieldCheck, Activity, Lock, Zap, X } from "lucide-react";
 import { EXPLORER_BASE_URL } from "../config/wagmi";
-import { ActivityItem, TIERS, shortenAddress } from "../types/game";
+import { ActivityItem, TIERS, TOKEN_SYMBOL, formatRfi, shortenAddress } from "../types/game";
 
 interface OnchainXrayProps {
   isLiveContract: boolean;
   contractAddress: string;
+  tokenAddress: string;
   chainName: string;
-  totalPoolEth: number;
+  totalPoolRfi: number;
   lastTxHash: string | null;
   activity: ActivityItem[];
 }
@@ -15,14 +16,14 @@ interface OnchainXrayProps {
 export function OnchainXray({
   isLiveContract,
   contractAddress,
+  tokenAddress,
   chainName,
-  totalPoolEth,
+  totalPoolRfi,
   lastTxHash,
   activity,
 }: OnchainXrayProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
 
-  // Progressive enhancement fallback for browsers without native closedby="any" (e.g. Safari)
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog || "closedBy" in HTMLDialogElement.prototype) return;
@@ -82,7 +83,7 @@ export function OnchainXray({
           </div>
 
           <div className="flex items-center justify-between rounded-xl bg-slate-950/70 px-3 py-2.5">
-            <dt className="text-slate-400">스마트 컨트랙트 금고</dt>
+            <dt className="text-slate-400">게임 컨트랙트 금고</dt>
             <dd className="font-mono-num text-slate-200">
               {isLiveContract ? (
                 <a
@@ -101,9 +102,28 @@ export function OnchainXray({
           </div>
 
           <div className="flex items-center justify-between rounded-xl bg-slate-950/70 px-3 py-2.5">
+            <dt className="text-slate-400">RFI 토큰 (ERC-20)</dt>
+            <dd className="font-mono-num text-slate-200">
+              {isLiveContract && tokenAddress ? (
+                <a
+                  href={`${EXPLORER_BASE_URL}/token/${tokenAddress}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-blue-400 underline-offset-2 hover:underline"
+                >
+                  {shortenAddress(tokenAddress)}
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              ) : (
+                <span className="text-slate-300">Randomfi Token ({TOKEN_SYMBOL})</span>
+              )}
+            </dd>
+          </div>
+
+          <div className="flex items-center justify-between rounded-xl bg-slate-950/70 px-3 py-2.5">
             <dt className="text-slate-400">현재 에스크로 상금</dt>
             <dd className="font-mono-num font-bold text-emerald-300">
-              {totalPoolEth.toFixed(4)} ETH
+              {formatRfi(totalPoolRfi)} {TOKEN_SYMBOL}
             </dd>
           </div>
 
@@ -132,7 +152,7 @@ export function OnchainXray({
         <div className="mt-4 grid grid-cols-3 gap-2 text-center text-[11px] text-slate-400">
           <div className="rounded-xl border border-slate-800/90 bg-slate-950/50 p-2">
             <Lock className="mx-auto mb-1 h-4 w-4 text-emerald-400" />
-            운영자 출금 불가
+            무료 RFI 참여
           </div>
           <div className="rounded-xl border border-slate-800/90 bg-slate-950/50 p-2">
             <Zap className="mx-auto mb-1 h-4 w-4 text-blue-400" />
@@ -163,7 +183,9 @@ export function OnchainXray({
                   <span className="font-mono-num font-bold text-white">
                     #{item.guess.toString().padStart(2, "0")}
                   </span>
-                  <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${tier.badgeClass}`}>
+                  <span
+                    className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${tier.badgeClass}`}
+                  >
                     {tier.name}
                   </span>
                 </div>
@@ -198,24 +220,30 @@ export function OnchainXray({
 
           <ol className="space-y-3 text-sm text-slate-300">
             <li className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
-              <div className="font-semibold text-blue-300">1. 참가비는 코드가 지키는 금고에 보관됩니다</div>
+              <div className="font-semibold text-blue-300">
+                1. 누구나 무료로 받는 자체 ERC-20 토큰 ({TOKEN_SYMBOL})
+              </div>
               <p className="mt-1 text-xs leading-relaxed text-slate-400">
-                모든 참가비는 개발자 개인 계좌가 아니라 Base 네트워크의 스마트 컨트랙트에 직접 잠깁니다.
-                누구도 임의로 빼돌릴 수 없으며 Basescan에서 실시간 잔액을 확인할 수 있습니다.
+                ETH를 걸지 않고 매일 무료 Faucet으로 지급되는 자체 발행 ERC-20 토큰({TOKEN_SYMBOL})으로
+                참여합니다. 모든 참가비는 개발자 계좌가 아니라 스마트 컨트랙트 금고에 투명하게 보관됩니다.
               </p>
             </li>
             <li className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
-              <div className="font-semibold text-emerald-300">2. 운영자가 없어도 돌아가는 정산 (Permissionless)</div>
+              <div className="font-semibold text-emerald-300">
+                2. 운영자가 없어도 돌아가는 정산 (Permissionless)
+              </div>
               <p className="mt-1 text-xs leading-relaxed text-slate-400">
                 라운드 종료 시간이 지나면 전 세계 누구나 <code className="text-slate-200">resolveRound()</code>를
                 호출해 난수 추첨을 확정할 수 있습니다. 당첨자가 없으면 상금 풀은 다음 라운드 잭팟으로 자동 이월됩니다.
               </p>
             </li>
             <li className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
-              <div className="font-semibold text-fuchsia-300">3. 당첨 즉시 지갑으로 직접 출금 (Pull-Payment)</div>
+              <div className="font-semibold text-fuchsia-300">
+                3. 당첨 즉시 지갑으로 직접 수령 (Pull-Payment)
+              </div>
               <p className="mt-1 text-xs leading-relaxed text-slate-400">
-                승인 대기나 출금 심사 없이, 당첨자는 <code className="text-slate-200">claimReward()</code> 버튼을
-                누르는 순간 가중치 비율(Safe 1x / Balanced 3x / Wild 10x)에 따라 ETH를 즉시 수령합니다.
+                승인 대기 없이 당첨자는 <code className="text-slate-200">claimReward()</code> 버튼을 누르는
+                순간 가중치 비율(Safe 1x / Balanced 3x / Wild 10x)에 따라 {TOKEN_SYMBOL} 토큰을 즉시 수령합니다.
               </p>
             </li>
           </ol>

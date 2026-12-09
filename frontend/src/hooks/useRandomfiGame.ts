@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { formatEther, parseEther } from "viem";
+import { formatUnits, maxUint256, parseUnits } from "viem";
 import {
   useAccount,
   useConnect,
@@ -10,21 +10,27 @@ import {
   useWriteContract,
 } from "wagmi";
 import { randomfiAbi } from "../abi/randomfiAbi";
+import { randomfiTokenAbi } from "../abi/randomfiTokenAbi";
 import { CONTRACT_ADDRESS, IS_LIVE_CONTRACT, targetChain } from "../config/wagmi";
 import {
   ActivityItem,
   PlayerEntryView,
   RoundView,
   TIERS,
+  TOKEN_SYMBOL,
   TierId,
+  formatRfi,
   getCircularDistance,
 } from "../types/game";
 
-const SANDBOX_STORAGE_KEY = "randomfi_sandbox_state_v1";
+const SANDBOX_STORAGE_KEY = "randomfi_sandbox_rfi_v2";
 
 interface SandboxState {
   currentRoundId: number;
-  entryFeeEth: number;
+  entryFeeRfi: number;
+  faucetAmountRfi: number;
+  rfiBalance: number;
+  nextFaucetTime: number;
   rounds: Record<number, RoundView>;
   entries: Record<number, PlayerEntryView>;
   currentStreak: number;
@@ -39,8 +45,8 @@ function createInitialSandboxState(): SandboxState {
     roundId: 11,
     startTime: now - 86400,
     endTime: now - 3600,
-    totalPoolEth: 0.0184,
-    rolledInEth: 0.0042,
+    totalPoolRfi: 1840,
+    rolledInRfi: 420,
     totalParticipants: 142,
     totalWinningWeight: 54,
     winningNumber: 67,
@@ -54,8 +60,8 @@ function createInitialSandboxState(): SandboxState {
     roundId: 12,
     startTime: now - 3600,
     endTime: now + 82800,
-    totalPoolEth: 0.0128,
-    rolledInEth: 0.0035,
+    totalPoolRfi: 1280,
+    rolledInRfi: 350,
     totalParticipants: 93,
     totalWinningWeight: 0,
     winningNumber: 0,
@@ -67,13 +73,15 @@ function createInitialSandboxState(): SandboxState {
 
   return {
     currentRoundId: 12,
-    entryFeeEth: 0.0001,
+    entryFeeRfi: 10,
+    faucetAmountRfi: 100,
+    rfiBalance: 120,
+    nextFaucetTime: 0, // Ready to claim right away!
     rounds: {
       11: yesterdayRound,
       12: todayRound,
     },
     entries: {
-      // Pre-populated winning entry from yesterday so users immediately experience Reveal & Claim
       11: {
         guess: 65,
         tier: 2, // Wild (±2) -> 65 vs 67 is a HIT!
@@ -165,7 +173,47 @@ export function useRandomfiGame() {
 
   const contractAddr = IS_LIVE_CONTRACT ? (CONTRACT_ADDRESS as `0x${string}`) : undefined;
 
-  // ---- Live On-Chain Reads (only active when VITE_CONTRACT_ADDRESS is configured) ----
+  // ---- Live On-Chain Reads ----
+  const { data: liveTokenAddress } = useReadContract({
+    address: contractAddr,
+    abi: randomfiAbi,
+    functionName: "rfiToken",
+    query: { enabled: IS_LIVE_CONTRACT },
+  });
+
+  const tokenAddr = liveTokenAddress as `0x${string}` | undefined;
+
+  const { data: liveRfiBalance, refetch: refetchBalance } = useReadContract({
+    address: tokenAddr,
+    abi: randomfiTokenAbi,
+    functionName: "balanceOf",
+    args: [address!],
+    query: { enabled: IS_LIVE_CONTRACT && !!tokenAddr && !!address, refetchInterval: 10000 },
+  });
+
+  const { data: liveAllowance, refetch: refetchAllowance } = useReadContract({
+    address: tokenAddr,
+    abi: randomfiTokenAbi,
+    functionName: "allowance",
+    args: [address!, contractAddr!],
+    query: { enabled: IS_LIVE_CONTRACT && !!tokenAddr && !!address && !!contractAddr },
+  });
+
+  const { data: liveFaucetAmount } = useReadContract({
+    address: tokenAddr,
+    abi: randomfiTokenAbi,
+    functionName: "faucetAmount",
+    query: { enabled: IS_LIVE_CONTRACT && !!tokenAddr },
+  });
+
+  const { data: liveNextFaucetTime, refetch: refetchFaucetTime } = useReadContract({
+    address: tokenAddr,
+    abi: randomfiTokenAbi,
+    functionName: "nextFaucetTime",
+    args: [address!],
+    query: { enabled: IS_LIVE_CONTRACT && !!tokenAddr && !!address, refetchInterval: 10000 },
+  });
+
   const { data: liveRoundId, refetch: refetchRoundId } = useReadContract({
     address: contractAddr,
     abi: randomfiAbi,
@@ -261,6 +309,9 @@ export function useRandomfiGame() {
   });
 
   const refetchAll = useCallback(() => {
+    void refetchBalance();
+    void refetchAllowance();
+    void refetchFaucetTime();
     void refetchRoundId();
     void refetchCurrentRound();
     void refetchBuckets();
@@ -270,6 +321,9 @@ export function useRandomfiGame() {
     void refetchPrevReward();
     void refetchStreak();
   }, [
+    refetchBalance,
+    refetchAllowance,
+    refetchFaucetTime,
     refetchRoundId,
     refetchCurrentRound,
     refetchBuckets,
@@ -299,8 +353,8 @@ export function useRandomfiGame() {
         roundId: Number(activeRoundBigInt),
         startTime: now,
         endTime: now + 600,
-        totalPoolEth: 0,
-        rolledInEth: 0,
+        totalPoolRfi: 0,
+        rolledInRfi: 0,
         totalParticipants: 0,
         totalWinningWeight: 0,
         winningNumber: 0,
@@ -314,8 +368,8 @@ export function useRandomfiGame() {
       roundId: Number(activeRoundBigInt),
       startTime: Number(liveCurrentRound[0]),
       endTime: Number(liveCurrentRound[1]),
-      totalPoolEth: Number(formatEther(liveCurrentRound[2])),
-      rolledInEth: Number(formatEther(liveCurrentRound[3])),
+      totalPoolRfi: Number(formatUnits(liveCurrentRound[2], 18)),
+      rolledInRfi: Number(formatUnits(liveCurrentRound[3], 18)),
       totalParticipants: Number(liveCurrentRound[4]),
       totalWinningWeight: Number(liveCurrentRound[5]),
       resolver: liveCurrentRound[6],
@@ -335,8 +389,8 @@ export function useRandomfiGame() {
       roundId: Number(prevRoundBigInt),
       startTime: Number(livePrevRound[0]),
       endTime: Number(livePrevRound[1]),
-      totalPoolEth: Number(formatEther(livePrevRound[2])),
-      rolledInEth: Number(formatEther(livePrevRound[3])),
+      totalPoolRfi: Number(formatUnits(livePrevRound[2], 18)),
+      rolledInRfi: Number(formatUnits(livePrevRound[3], 18)),
       totalParticipants: Number(livePrevRound[4]),
       totalWinningWeight: Number(livePrevRound[5]),
       resolver: livePrevRound[6],
@@ -373,24 +427,44 @@ export function useRandomfiGame() {
     };
   }, [sandbox, livePrevEntry]);
 
-  const previousRewardEth = useMemo(() => {
+  const previousRewardRfi = useMemo(() => {
     if (!previousRound || !previousEntry || !previousRound.resolved || previousEntry.claimed) {
       return 0;
     }
     if (IS_LIVE_CONTRACT) {
-      return livePrevReward ? Number(formatEther(livePrevReward)) : 0;
+      return livePrevReward ? Number(formatUnits(livePrevReward, 18)) : 0;
     }
     const dist = getCircularDistance(previousEntry.guess, previousRound.winningNumber);
     const meta = TIERS[previousEntry.tier];
     if (dist > meta.tolerance || previousRound.totalWinningWeight === 0) return 0;
-    return (previousRound.totalPoolEth * meta.weight) / previousRound.totalWinningWeight;
+    return (previousRound.totalPoolRfi * meta.weight) / previousRound.totalWinningWeight;
   }, [previousRound, previousEntry, livePrevReward]);
 
-  const entryFeeEth = IS_LIVE_CONTRACT
+  const entryFeeRfi = IS_LIVE_CONTRACT
     ? liveEntryFee
-      ? Number(formatEther(liveEntryFee))
-      : 0.0001
-    : sandbox.entryFeeEth;
+      ? Number(formatUnits(liveEntryFee, 18))
+      : 10
+    : sandbox.entryFeeRfi;
+
+  const faucetAmountRfi = IS_LIVE_CONTRACT
+    ? liveFaucetAmount
+      ? Number(formatUnits(liveFaucetAmount, 18))
+      : 100
+    : sandbox.faucetAmountRfi;
+
+  const rfiBalance = IS_LIVE_CONTRACT
+    ? liveRfiBalance
+      ? Number(formatUnits(liveRfiBalance, 18))
+      : 0
+    : sandbox.rfiBalance;
+
+  const nextFaucetTime = IS_LIVE_CONTRACT
+    ? Number(liveNextFaucetTime ?? 0n)
+    : sandbox.nextFaucetTime;
+
+  const entryFeeWei = liveEntryFee ?? parseUnits(String(entryFeeRfi), 18);
+  const needsApproval =
+    IS_LIVE_CONTRACT && isConnected && (liveAllowance ?? 0n) < entryFeeWei;
 
   const isWrongNetwork = IS_LIVE_CONTRACT && isConnected && chain?.id !== targetChain.id;
 
@@ -409,10 +483,99 @@ export function useRandomfiGame() {
     switchChain({ chainId: targetChain.id });
   }, [switchChain]);
 
+  const claimDailyFaucet = useCallback(async () => {
+    setErrorMessage(null);
+    setStatusMessage(null);
+
+    if (IS_LIVE_CONTRACT && tokenAddr) {
+      if (!isConnected) {
+        handleConnect();
+        return;
+      }
+      if (isWrongNetwork) {
+        handleSwitchNetwork();
+        return;
+      }
+      try {
+        setStatusMessage(`무료 ${faucetAmountRfi} ${TOKEN_SYMBOL} 수령 트랜잭션 서명 대기 중...`);
+        const hash = await writeContractAsync({
+          address: tokenAddr,
+          abi: randomfiTokenAbi,
+          functionName: "claimDailyFaucet",
+        });
+        setLastTxHash(hash);
+        setStatusMessage("Base 블록 확정 대기 중 (약 2초)...");
+      } catch (err) {
+        setStatusMessage(null);
+        setErrorMessage(
+          err instanceof Error ? err.message.split("\n")[0] : "무료 RFI 수령에 실패했습니다."
+        );
+      }
+      return;
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    if (sandbox.nextFaucetTime > now) {
+      setErrorMessage("이미 오늘 무료 RFI를 받으셨습니다. 다음 쿨다운 이후 다시 받을 수 있습니다.");
+      return;
+    }
+
+    setSandboxBusy(true);
+    setStatusMessage(`무료 ${sandbox.faucetAmountRfi} ${TOKEN_SYMBOL} 민팅 시뮬레이션 중...`);
+    await new Promise((r) => setTimeout(r, 800));
+    const fakeHash = randomHexHash();
+    setSandbox((prev) => ({
+      ...prev,
+      rfiBalance: prev.rfiBalance + prev.faucetAmountRfi,
+      nextFaucetTime: Math.floor(Date.now() / 1000) + 86400,
+    }));
+    setLastTxHash(fakeHash);
+    setStatusMessage(`무료 ${sandbox.faucetAmountRfi} ${TOKEN_SYMBOL}가 지갑에 지급되었습니다!`);
+    setSandboxBusy(false);
+  }, [
+    tokenAddr,
+    isConnected,
+    isWrongNetwork,
+    handleConnect,
+    handleSwitchNetwork,
+    faucetAmountRfi,
+    writeContractAsync,
+    sandbox.nextFaucetTime,
+    sandbox.faucetAmountRfi,
+  ]);
+
+  const approveRfi = useCallback(async () => {
+    if (!IS_LIVE_CONTRACT || !tokenAddr || !contractAddr) return;
+    setErrorMessage(null);
+    try {
+      setStatusMessage("1단계: Randomfi 컨트랙트의 RFI 사용 승인(Approve) 서명 대기 중...");
+      const hash = await writeContractAsync({
+        address: tokenAddr,
+        abi: randomfiTokenAbi,
+        functionName: "approve",
+        args: [contractAddr, maxUint256],
+      });
+      setLastTxHash(hash);
+      setStatusMessage("승인 트랜잭션 확정 대기 중 (최초 1회만 필요)...");
+    } catch (err) {
+      setStatusMessage(null);
+      setErrorMessage(
+        err instanceof Error ? err.message.split("\n")[0] : "RFI 사용 승인이 취소되었습니다."
+      );
+    }
+  }, [tokenAddr, contractAddr, writeContractAsync]);
+
   const enterRound = useCallback(
     async (guess: number, tier: TierId) => {
       setErrorMessage(null);
       setStatusMessage(null);
+
+      if (rfiBalance < entryFeeRfi) {
+        setErrorMessage(
+          `RFI 잔액이 부족합니다. 상단의 [무료 ${formatRfi(faucetAmountRfi)} RFI 받기] 버튼을 눌러 먼저 무료 토큰을 받아보세요!`
+        );
+        return;
+      }
 
       if (IS_LIVE_CONTRACT && contractAddr) {
         if (!isConnected) {
@@ -423,29 +586,32 @@ export function useRandomfiGame() {
           handleSwitchNetwork();
           return;
         }
+        if (needsApproval) {
+          await approveRfi();
+          return;
+        }
         try {
           setStatusMessage("지갑에서 트랜잭션 서명을 확인해 주세요...");
-          const value = liveEntryFee ?? parseEther(String(entryFeeEth));
           const hash = await writeContractAsync({
             address: contractAddr,
             abi: randomfiAbi,
             functionName: "enterRound",
             args: [guess, tier],
-            value,
           });
           setLastTxHash(hash);
           setStatusMessage("Base 블록 확정 대기 중 (약 2초)...");
         } catch (err) {
           setStatusMessage(null);
-          setErrorMessage(err instanceof Error ? err.message.split("\n")[0] : "트랜잭션이 취소되었습니다.");
+          setErrorMessage(
+            err instanceof Error ? err.message.split("\n")[0] : "트랜잭션이 취소되었습니다."
+          );
         }
         return;
       }
 
-      // Sandbox Mode: simulate realistic 1.2s Base L2 confirmation
       setSandboxBusy(true);
       setStatusMessage("Base L2 블록 기록 시뮬레이션 중...");
-      await new Promise((r) => setTimeout(r, 1100));
+      await new Promise((r) => setTimeout(r, 1000));
       const fakeHash = randomHexHash();
       const playerAddr = address || "0xYou...Base";
 
@@ -458,13 +624,14 @@ export function useRandomfiGame() {
 
         return {
           ...prev,
+          rfiBalance: Math.max(0, prev.rfiBalance - prev.entryFeeRfi),
           currentStreak: nextStreak,
           bestStreak: Math.max(prev.bestStreak, nextStreak),
           rounds: {
             ...prev.rounds,
             [rid]: {
               ...r,
-              totalPoolEth: Number((r.totalPoolEth + prev.entryFeeEth).toFixed(6)),
+              totalPoolRfi: r.totalPoolRfi + prev.entryFeeRfi,
               totalParticipants: r.totalParticipants + 1,
               buckets: nextBuckets,
             },
@@ -489,17 +656,22 @@ export function useRandomfiGame() {
       });
 
       setLastTxHash(fakeHash);
-      setStatusMessage(`Round #${sandbox.currentRoundId} 선택(${guess}번 · ${TIERS[tier].name})이 기록되었습니다!`);
+      setStatusMessage(
+        `Round #${sandbox.currentRoundId} 선택(${guess}번 · ${TIERS[tier].name})이 ${entryFeeRfi} ${TOKEN_SYMBOL}로 기록되었습니다!`
+      );
       setSandboxBusy(false);
     },
     [
+      rfiBalance,
+      entryFeeRfi,
+      faucetAmountRfi,
       contractAddr,
       isConnected,
       isWrongNetwork,
+      needsApproval,
       handleConnect,
       handleSwitchNetwork,
-      liveEntryFee,
-      entryFeeEth,
+      approveRfi,
       writeContractAsync,
       address,
       sandbox.currentRoundId,
@@ -512,7 +684,7 @@ export function useRandomfiGame() {
 
     if (IS_LIVE_CONTRACT && contractAddr) {
       try {
-        setStatusMessage("스마트 컨트랙트에서 상금 수령 중...");
+        setStatusMessage("스마트 컨트랙트에서 RFI 보상 수령 중...");
         const hash = await writeContractAsync({
           address: contractAddr,
           abi: randomfiAbi,
@@ -528,8 +700,8 @@ export function useRandomfiGame() {
     }
 
     setSandboxBusy(true);
-    setStatusMessage("컨트랙트에서 지갑으로 상금 전송 중...");
-    await new Promise((r) => setTimeout(r, 900));
+    setStatusMessage("컨트랙트에서 지갑으로 RFI 보상 전송 중...");
+    await new Promise((r) => setTimeout(r, 850));
     const fakeHash = randomHexHash();
     setSandbox((prev) => {
       const pid = previousRound.roundId;
@@ -537,6 +709,7 @@ export function useRandomfiGame() {
       if (!existing) return prev;
       return {
         ...prev,
+        rfiBalance: Number((prev.rfiBalance + previousRewardRfi).toFixed(2)),
         totalWins: prev.totalWins + 1,
         entries: {
           ...prev.entries,
@@ -545,9 +718,11 @@ export function useRandomfiGame() {
       };
     });
     setLastTxHash(fakeHash);
-    setStatusMessage(`Round #${previousRound.roundId} 보상 ${previousRewardEth.toFixed(5)} ETH 수령 완료!`);
+    setStatusMessage(
+      `Round #${previousRound.roundId} 보상 ${formatRfi(previousRewardRfi)} ${TOKEN_SYMBOL} 수령 완료!`
+    );
     setSandboxBusy(false);
-  }, [previousRound, contractAddr, writeContractAsync, previousRewardEth]);
+  }, [previousRound, contractAddr, writeContractAsync, previousRewardRfi]);
 
   const resolveCurrentRound = useCallback(async () => {
     setErrorMessage(null);
@@ -564,15 +739,16 @@ export function useRandomfiGame() {
         setLastTxHash(hash);
       } catch (err) {
         setStatusMessage(null);
-        setErrorMessage(err instanceof Error ? err.message.split("\n")[0] : "정산 호출에 실패했습니다.");
+        setErrorMessage(
+          err instanceof Error ? err.message.split("\n")[0] : "정산 호출에 실패했습니다."
+        );
       }
       return;
     }
 
-    // Sandbox simulation: resolve current round and open next round!
     setSandboxBusy(true);
     setStatusMessage("온체인 난수 생성 및 정산 실행 중...");
-    await new Promise((r) => setTimeout(r, 1000));
+    await new Promise((r) => setTimeout(r, 950));
     const winNum = Math.floor(Math.random() * 100);
     const now = Math.floor(Date.now() / 1000);
 
@@ -580,16 +756,16 @@ export function useRandomfiGame() {
       const rid = prev.currentRoundId;
       const r = prev.rounds[rid];
       const playerEntry = prev.entries[rid];
-      let winWeight = 28; // simulated other winners
+      let winWeight = 28;
       if (playerEntry) {
         const d = getCircularDistance(playerEntry.guess, winNum);
         if (d <= TIERS[playerEntry.tier].tolerance) {
           winWeight += TIERS[playerEntry.tier].weight;
         }
       }
-      // 15% chance of rollover jackpot if player didn't win
       const playerWon =
-        playerEntry && getCircularDistance(playerEntry.guess, winNum) <= TIERS[playerEntry.tier].tolerance;
+        playerEntry &&
+        getCircularDistance(playerEntry.guess, winNum) <= TIERS[playerEntry.tier].tolerance;
       const rolledOver = !playerWon && Math.random() < 0.25;
       if (rolledOver) winWeight = 0;
 
@@ -603,13 +779,13 @@ export function useRandomfiGame() {
       };
 
       const nextRoundId = rid + 1;
-      const rolledIn = rolledOver ? r.totalPoolEth : 0;
+      const rolledIn = rolledOver ? r.totalPoolRfi : 0;
       const nextRound: RoundView = {
         roundId: nextRoundId,
         startTime: now,
         endTime: now + 86400,
-        totalPoolEth: Number((rolledIn + 0.0045).toFixed(6)),
-        rolledInEth: rolledIn,
+        totalPoolRfi: rolledIn + 450,
+        rolledInRfi: rolledIn,
         totalParticipants: 45,
         totalWinningWeight: 0,
         winningNumber: 0,
@@ -644,18 +820,23 @@ export function useRandomfiGame() {
   return {
     isLiveContract: IS_LIVE_CONTRACT,
     contractAddress: CONTRACT_ADDRESS,
+    tokenAddress: tokenAddr || "",
     targetChain,
     address,
     isConnected,
     isConnecting,
     isWrongNetwork,
+    needsApproval,
     isBusy: isSigning || isConfirming || sandboxBusy,
     currentRound,
     previousRound,
     currentEntry,
     previousEntry,
-    previousRewardEth,
-    entryFeeEth,
+    previousRewardRfi,
+    entryFeeRfi,
+    faucetAmountRfi,
+    rfiBalance,
+    nextFaucetTime,
     currentStreak: IS_LIVE_CONTRACT ? Number(liveStreak ?? 0n) : sandbox.currentStreak,
     bestStreak: IS_LIVE_CONTRACT ? Number(liveBestStreak ?? 0n) : sandbox.bestStreak,
     totalWins: IS_LIVE_CONTRACT ? Number(liveTotalWins ?? 0n) : sandbox.totalWins,
@@ -666,6 +847,8 @@ export function useRandomfiGame() {
     handleConnect,
     handleDisconnect: disconnect,
     handleSwitchNetwork,
+    claimDailyFaucet,
+    approveRfi,
     enterRound,
     claimPreviousReward,
     resolveCurrentRound,

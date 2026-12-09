@@ -3,8 +3,10 @@ import {
   AlertTriangle,
   CheckCircle2,
   Clock,
+  Coins,
   Dices,
   Flame,
+  Gift,
   RefreshCw,
   Sparkles,
   Trophy,
@@ -14,7 +16,14 @@ import { CrowdHeatmap } from "./components/CrowdHeatmap";
 import { OnchainXray } from "./components/OnchainXray";
 import { YesterdayRevealCard } from "./components/YesterdayRevealCard";
 import { useRandomfiGame } from "./hooks/useRandomfiGame";
-import { TIERS, TierId, estimatePayout, shortenAddress } from "./types/game";
+import {
+  TIERS,
+  TOKEN_SYMBOL,
+  TierId,
+  estimatePayout,
+  formatRfi,
+  shortenAddress,
+} from "./types/game";
 
 function formatCountdown(secondsLeft: number): string {
   if (secondsLeft <= 0) return "00:00:00";
@@ -38,13 +47,16 @@ export default function App() {
 
   const secondsLeft = Math.max(0, game.currentRound.endTime - nowSec);
   const canResolve = !game.currentRound.resolved && secondsLeft === 0;
+  const faucetCooldownLeft = Math.max(0, game.nextFaucetTime - nowSec);
+  const canClaimFaucet = faucetCooldownLeft === 0;
+
   const activeGuess = game.currentEntry ? game.currentEntry.guess : guess;
   const activeTier = game.currentEntry ? game.currentEntry.tier : tier;
   const selectedTierMeta = TIERS[activeTier];
 
   const payoutEstimate = estimatePayout({
-    totalPoolEth: game.currentRound.totalPoolEth,
-    entryFeeEth: game.entryFeeEth,
+    totalPoolRfi: game.currentRound.totalPoolRfi,
+    entryFeeRfi: game.entryFeeRfi,
     buckets: game.currentRound.buckets,
     guess: activeGuess,
     tier: activeTier,
@@ -65,7 +77,7 @@ export default function App() {
 
       {/* Top Navigation */}
       <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 shadow-lg shadow-blue-500/25">
               <Dices className="h-5 w-5 text-white" />
@@ -74,24 +86,49 @@ export default function App() {
               <div className="flex items-center gap-2">
                 <span className="text-lg font-extrabold tracking-tight text-white">Randomfi</span>
                 <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 text-[10px] font-semibold text-blue-300">
-                  BASE
+                  BASE · {TOKEN_SYMBOL}
                 </span>
               </div>
               <p className="hidden text-xs text-slate-400 sm:block">
-                하루 2분 · 데일리 온체인 넘버 아레나
+                하루 2분 · 무료 {TOKEN_SYMBOL} 토큰 데일리 온체인 아레나
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+            {/* RFI Balance Pill */}
+            <div className="flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-300">
+              <Coins className="h-3.5 w-3.5" />
+              <span className="font-mono-num">{formatRfi(game.rfiBalance)}</span>
+              <span>{TOKEN_SYMBOL}</span>
+            </div>
+
+            {/* Free Daily RFI Faucet Button */}
+            <button
+              type="button"
+              onClick={game.claimDailyFaucet}
+              disabled={game.isBusy || !canClaimFaucet}
+              title={
+                canClaimFaucet
+                  ? `하루 1회 무료 ${game.faucetAmountRfi} ${TOKEN_SYMBOL} 수령`
+                  : `다음 무료 수령까지 ${formatCountdown(faucetCooldownLeft)}`
+              }
+              className="inline-flex items-center gap-1.5 rounded-xl border border-fuchsia-500/40 bg-fuchsia-500/15 px-3 py-1.5 text-xs font-bold text-fuchsia-200 transition hover:bg-fuchsia-500/25 disabled:cursor-not-allowed disabled:opacity-55"
+            >
+              <Gift className="h-3.5 w-3.5 text-fuchsia-300" />
+              {canClaimFaucet
+                ? `무료 +${formatRfi(game.faucetAmountRfi)} ${TOKEN_SYMBOL}`
+                : formatCountdown(faucetCooldownLeft)}
+            </button>
+
             {/* Streak pill */}
             <div
               title={`최고 연속 기록: ${game.bestStreak}일`}
-              className="flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-bold text-amber-300"
+              className="hidden items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-bold text-amber-300 md:flex"
             >
               <Flame className="h-3.5 w-3.5" />
               <span className="font-mono-num">{game.currentStreak}</span>
-              <span className="hidden sm:inline">일 연속</span>
+              <span>일 연속</span>
             </div>
 
             {/* Wallet button */}
@@ -120,7 +157,7 @@ export default function App() {
                 type="button"
                 onClick={game.handleConnect}
                 disabled={game.isConnecting}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-500 px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-blue-500/20 transition hover:bg-blue-400 disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-500 px-3.5 py-1.5 text-xs font-bold text-white shadow-md shadow-blue-500/20 transition hover:bg-blue-400 disabled:opacity-60"
               >
                 <Wallet className="h-3.5 w-3.5" />
                 {game.isConnecting ? "연결 중..." : "지갑 연결"}
@@ -137,9 +174,10 @@ export default function App() {
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 shrink-0 text-amber-300" />
               <span>
-                <strong>인터랙티브 미리보기 모드</strong>로 실행 중입니다. 어제 결과 열기·보상 수령·오늘 참여·정산까지
-                전체 게임 루프를 바로 체험해 볼 수 있습니다. (<code className="text-amber-100">VITE_CONTRACT_ADDRESS</code> 설정 시
-                실제 Base 컨트랙트와 즉시 연동)
+                <strong>RFI ERC-20 미리보기 모드</strong>로 실행 중입니다. 상단에서{" "}
+                <strong>무료 +100 RFI</strong>를 받아 어제 결과 열기·보상 수령·오늘 참여·정산까지 전체
+                게임 루프를 체험해 보세요. (<code className="text-amber-100">VITE_CONTRACT_ADDRESS</code>{" "}
+                설정 시 실제 Base 컨트랙트와 즉시 연동)
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -182,7 +220,7 @@ export default function App() {
           <YesterdayRevealCard
             round={game.previousRound}
             entry={game.previousEntry}
-            rewardEth={game.previousRewardEth}
+            rewardRfi={game.previousRewardRfi}
             isBusy={game.isBusy}
             onClaim={game.claimPreviousReward}
           />
@@ -216,13 +254,13 @@ export default function App() {
                 </div>
                 <div className="mt-1 flex items-baseline gap-2">
                   <span className="font-mono-num text-2xl font-extrabold text-emerald-300">
-                    {game.currentRound.totalPoolEth.toFixed(4)}
+                    {formatRfi(game.currentRound.totalPoolRfi)}
                   </span>
-                  <span className="text-xs font-semibold text-slate-400">ETH</span>
+                  <span className="text-xs font-semibold text-slate-400">{TOKEN_SYMBOL}</span>
                 </div>
-                {game.currentRound.rolledInEth > 0 && (
+                {game.currentRound.rolledInRfi > 0 && (
                   <p className="mt-1 text-[11px] font-medium text-amber-300">
-                    +{game.currentRound.rolledInEth.toFixed(4)} ETH 이월 잭팟 포함!
+                    +{formatRfi(game.currentRound.rolledInRfi)} {TOKEN_SYMBOL} 이월 잭팟 포함!
                   </p>
                 )}
               </div>
@@ -237,7 +275,7 @@ export default function App() {
                     {game.currentRound.totalParticipants}
                   </span>
                   <span className="text-xs text-slate-400">
-                    명 · {game.entryFeeEth} ETH
+                    명 · {formatRfi(game.entryFeeRfi)} {TOKEN_SYMBOL}
                   </span>
                 </div>
               </div>
@@ -246,8 +284,8 @@ export default function App() {
             {/* Live Crowd Heatmap */}
             <CrowdHeatmap
               buckets={game.currentRound.buckets}
-              selectedGuess={game.currentEntry ? game.currentEntry.guess : guess}
-              selectedTier={game.currentEntry ? game.currentEntry.tier : tier}
+              selectedGuess={activeGuess}
+              selectedTier={activeTier}
               onSelectBucketCenter={(n) => {
                 if (!game.currentEntry) setGuess(n);
               }}
@@ -256,7 +294,7 @@ export default function App() {
             {/* Interactive Pick & Submit Card */}
             <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 sm:p-6">
               {game.currentEntry ? (
-                <div className="space-y-4 text-center py-4">
+                <div className="space-y-4 py-4 text-center">
                   <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
                     <CheckCircle2 className="h-6 w-6" />
                   </div>
@@ -268,7 +306,7 @@ export default function App() {
                       내 선택이 블록체인에 안전하게 기록되었습니다. 내일 결과를 확인하러 다시 와주세요!
                     </p>
                   </div>
-                  <div className="mx-auto inline-flex items-center gap-4 rounded-2xl border border-slate-700 bg-slate-950 px-6 py-3">
+                  <div className="mx-auto inline-flex flex-wrap items-center justify-center gap-4 rounded-2xl border border-slate-700 bg-slate-950 px-6 py-3">
                     <div>
                       <div className="text-[11px] text-slate-400">선택 숫자</div>
                       <div className="font-mono-num text-2xl font-extrabold text-blue-400">
@@ -286,7 +324,7 @@ export default function App() {
                     <div>
                       <div className="text-[11px] text-slate-400">적중 시 예상 당첨금</div>
                       <div className="font-mono-num text-lg font-extrabold text-emerald-300">
-                        ~{payoutEstimate.estimatedPayoutEth.toFixed(5)} ETH
+                        ~{formatRfi(payoutEstimate.estimatedPayoutRfi)} {TOKEN_SYMBOL}
                       </div>
                     </div>
                   </div>
@@ -382,7 +420,8 @@ export default function App() {
                         #{guess.toString().padStart(2, "0")}번 적중 시 예상 당첨금
                       </div>
                       <p className="text-[11px] text-slate-400">
-                        현재 풀({payoutEstimate.projectedPoolEth.toFixed(4)} ETH) · 주변 군중 밀도 기준 예상 지분{" "}
+                        현재 풀({formatRfi(payoutEstimate.projectedPoolRfi)} {TOKEN_SYMBOL}) · 주변 군중
+                        밀도 기준 예상 지분{" "}
                         <span className="font-mono-num font-semibold text-slate-200">
                           {payoutEstimate.sharePercent.toFixed(1)}%
                         </span>
@@ -390,7 +429,7 @@ export default function App() {
                     </div>
                     <div className="flex items-baseline gap-2 sm:text-right">
                       <span className="font-mono-num text-2xl font-extrabold text-emerald-300">
-                        ~{payoutEstimate.estimatedPayoutEth.toFixed(5)} ETH
+                        ~{formatRfi(payoutEstimate.estimatedPayoutRfi)} {TOKEN_SYMBOL}
                       </span>
                       <span className="font-mono-num rounded-md border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-xs font-bold text-emerald-200">
                         약 {payoutEstimate.multiplier.toFixed(1)}배
@@ -407,7 +446,9 @@ export default function App() {
                       </strong>{" "}
                       · <strong className="text-white">{selectedTierMeta.name}</strong> (±
                       {selectedTierMeta.tolerance}) · 참가비{" "}
-                      <strong className="font-mono-num text-emerald-300">{game.entryFeeEth} ETH</strong>
+                      <strong className="font-mono-num text-emerald-300">
+                        {formatRfi(game.entryFeeRfi)} {TOKEN_SYMBOL}
+                      </strong>
                     </div>
 
                     {canResolve ? (
@@ -419,6 +460,15 @@ export default function App() {
                       >
                         {game.isBusy ? "정산 실행 중..." : "라운드 마감 정산하기 (Permissionless)"}
                       </button>
+                    ) : game.needsApproval ? (
+                      <button
+                        type="button"
+                        onClick={game.approveRfi}
+                        disabled={game.isBusy}
+                        className="rounded-xl bg-fuchsia-500 px-6 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-fuchsia-500/25 transition hover:bg-fuchsia-400 disabled:opacity-60"
+                      >
+                        {game.isBusy ? "승인 처리 중..." : `1단계: ${TOKEN_SYMBOL} 사용 승인 (최초 1회)`}
+                      </button>
                     ) : (
                       <button
                         type="button"
@@ -428,7 +478,7 @@ export default function App() {
                       >
                         {game.isBusy
                           ? "블록체인 기록 중..."
-                          : `오늘의 선택 기록하기 (${game.entryFeeEth} ETH)`}
+                          : `오늘의 선택 기록하기 (${formatRfi(game.entryFeeRfi)} ${TOKEN_SYMBOL})`}
                       </button>
                     )}
                   </div>
@@ -442,8 +492,9 @@ export default function App() {
             <OnchainXray
               isLiveContract={game.isLiveContract}
               contractAddress={game.contractAddress}
+              tokenAddress={game.tokenAddress}
               chainName={game.targetChain.name}
-              totalPoolEth={game.currentRound.totalPoolEth}
+              totalPoolRfi={game.currentRound.totalPoolRfi}
               lastTxHash={game.lastTxHash}
               activity={game.activity}
             />
@@ -452,7 +503,7 @@ export default function App() {
       </main>
 
       <footer className="mt-10 border-t border-slate-900 py-6 text-center text-xs text-slate-500">
-        Randomfi · Built on Base · Transparent, Permissionless Daily On-Chain Arena
+        Randomfi · Built on Base · Powered by {TOKEN_SYMBOL} ERC-20 Token
       </footer>
     </div>
   );

@@ -1,11 +1,18 @@
 import { useEffect, useState } from "react";
 import { Award, CheckCircle2, Sparkles, TrendingUp } from "lucide-react";
-import { PlayerEntryView, RoundView, TIERS, getCircularDistance } from "../types/game";
+import {
+  PlayerEntryView,
+  RoundView,
+  TIERS,
+  TOKEN_SYMBOL,
+  formatRfi,
+  getCircularDistance,
+} from "../types/game";
 
 interface YesterdayRevealCardProps {
   round: RoundView;
   entry: PlayerEntryView | null;
-  rewardEth: number;
+  rewardRfi: number;
   isBusy: boolean;
   onClaim: () => Promise<void>;
 }
@@ -13,7 +20,7 @@ interface YesterdayRevealCardProps {
 export function YesterdayRevealCard({
   round,
   entry,
-  rewardEth,
+  rewardRfi,
   isBusy,
   onClaim,
 }: YesterdayRevealCardProps) {
@@ -21,7 +28,6 @@ export function YesterdayRevealCard({
   const [rollingNum, setRollingNum] = useState<number>(0);
   const [isRolling, setIsRolling] = useState(false);
 
-  // Reset reveal state when a new previous round arrives
   useEffect(() => {
     setRevealed(false);
     setIsRolling(false);
@@ -74,7 +80,7 @@ export function YesterdayRevealCard({
           <p className="text-sm text-slate-400">
             총 상금 풀{" "}
             <span className="font-mono-num font-semibold text-slate-200">
-              {round.totalPoolEth.toFixed(4)} ETH
+              {formatRfi(round.totalPoolRfi)} {TOKEN_SYMBOL}
             </span>{" "}
             · 참여자 {round.totalParticipants}명
             {entry && tierMeta && (
@@ -98,7 +104,9 @@ export function YesterdayRevealCard({
               className="inline-flex items-center gap-2 rounded-xl bg-blue-500 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-500/25 transition hover:bg-blue-400 active:scale-[0.98] disabled:opacity-70"
             >
               <Sparkles className="h-4 w-4" />
-              {isRolling ? `추첨 확인 중... ${rollingNum.toString().padStart(2, "0")}` : "어제 결과 열기"}
+              {isRolling
+                ? `추첨 확인 중... ${rollingNum.toString().padStart(2, "0")}`
+                : "어제 결과 열기"}
             </button>
           ) : (
             <div className="flex flex-wrap items-center gap-3">
@@ -118,7 +126,7 @@ export function YesterdayRevealCard({
                 )}
               </div>
 
-              {isHit && entry && !entry.claimed && rewardEth > 0 && (
+              {isHit && entry && !entry.claimed && rewardRfi > 0 && (
                 <button
                   type="button"
                   onClick={onClaim}
@@ -126,7 +134,9 @@ export function YesterdayRevealCard({
                   className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-400 active:scale-[0.98] disabled:opacity-60"
                 >
                   <Award className="h-4 w-4" />
-                  {isBusy ? "수령 처리 중..." : `보상 받기 (${rewardEth.toFixed(5)} ETH)`}
+                  {isBusy
+                    ? "수령 처리 중..."
+                    : `보상 받기 (${formatRfi(rewardRfi)} ${TOKEN_SYMBOL})`}
                 </button>
               )}
 
