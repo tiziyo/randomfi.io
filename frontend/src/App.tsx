@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   ArrowRightLeft,
   CheckCircle2,
-  Clock,
   Coins,
   Dices,
   Flame,
@@ -15,8 +14,8 @@ import {
 } from "lucide-react";
 import { CrowdHeatmap } from "./components/CrowdHeatmap";
 import { OnchainXray } from "./components/OnchainXray";
+import { RoundCompareBoard } from "./components/RoundCompareBoard";
 import { WithdrawModal } from "./components/WithdrawModal";
-import { YesterdayRevealCard } from "./components/YesterdayRevealCard";
 import { useRandomfiGame } from "./hooks/useRandomfiGame";
 import {
   TIERS,
@@ -235,72 +234,24 @@ export default function App() {
           </div>
         )}
 
-        {/* Yesterday's Result Reveal Card */}
-        {game.previousRound && (
-          <YesterdayRevealCard
-            round={game.previousRound}
-            entry={game.previousEntry}
-            rewardRfi={game.previousRewardRfi}
-            isBusy={game.isBusy}
-            onClaim={game.claimPreviousReward}
-          />
-        )}
+        {/* Unified Lottery-Style Previous vs Current Round Board */}
+        <RoundCompareBoard
+          previousRound={game.previousRound}
+          previousEntry={game.previousEntry}
+          previousRewardRfi={game.previousRewardRfi}
+          currentRound={game.currentRound}
+          currentEntry={game.currentEntry}
+          secondsLeft={secondsLeft}
+          canResolve={canResolve}
+          isBusy={game.isBusy}
+          onClaimPrevious={game.claimPreviousReward}
+          onResolveCurrent={game.resolveCurrentRound}
+        />
 
         {/* Main 2-Column Arena */}
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Left: Today's Active Arena (8 cols) */}
           <div className="space-y-5 lg:col-span-8">
-            {/* Hero Stats Bar */}
-            <section className="grid gap-3 sm:grid-cols-3">
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
-                <div className="flex items-center justify-between text-xs text-slate-400">
-                  <span>현재 라운드</span>
-                  <Clock className="h-4 w-4 text-blue-400" />
-                </div>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <span className="font-mono-num text-2xl font-extrabold text-white">
-                    #{game.currentRound.roundId}
-                  </span>
-                  <span className="font-mono-num text-xs font-semibold text-blue-300">
-                    {formatCountdown(secondsLeft)} 남음
-                  </span>
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
-                <div className="flex items-center justify-between text-xs text-slate-400">
-                  <span>실시간 상금 풀</span>
-                  <Trophy className="h-4 w-4 text-emerald-400" />
-                </div>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <span className="font-mono-num text-2xl font-extrabold text-emerald-300">
-                    {formatRfi(game.currentRound.totalPoolRfi)}
-                  </span>
-                  <span className="text-xs font-semibold text-slate-400">{TOKEN_SYMBOL}</span>
-                </div>
-                {game.currentRound.rolledInRfi > 0 && (
-                  <p className="mt-1 text-[11px] font-medium text-amber-300">
-                    +{formatRfi(game.currentRound.rolledInRfi)} {TOKEN_SYMBOL} 이월 잭팟 포함!
-                  </p>
-                )}
-              </div>
-
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
-                <div className="flex items-center justify-between text-xs text-slate-400">
-                  <span>오늘 참여자 / 참가비</span>
-                  <Sparkles className="h-4 w-4 text-fuchsia-400" />
-                </div>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <span className="font-mono-num text-2xl font-extrabold text-white">
-                    {game.currentRound.totalParticipants}
-                  </span>
-                  <span className="text-xs text-slate-400">
-                    명 · {formatRfi(game.entryFeeRfi)} {TOKEN_SYMBOL}
-                  </span>
-                </div>
-              </div>
-            </section>
-
             {/* Live Crowd Heatmap */}
             <CrowdHeatmap
               buckets={game.currentRound.buckets}
