@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --brand-accent: #3b82f6;
+  font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.font-mono-num {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Brand-consistent native range input */
+input[type="range"].randomfi-slider {
+  accent-color: var(--brand-accent);
+  cursor: pointer;
+}
+
+@supports not (accent-color: #3b82f6) {
+  input[type="range"].randomfi-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    background: transparent;
+  }
+  input[type="range"].randomfi-slider::-webkit-slider-runnable-track {
+    width: 100%;
+    height: 8px;
+    background: linear-gradient(
+      to right,
+      var(--brand-accent) var(--progress, 50%),
+      #334155 var(--progress, 50%)
+    );
+    border-radius: 9999px;
+  }
+  input[type="range"].randomfi-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 9999px;
+    background: #60a5fa;
+    margin-top: -5px;
+    border: 2px solid #0f172a;
+  }
+}
+
+/* Native <dialog> modal scroll containment & backdrop */
+dialog:modal {
+  overscroll-behavior: contain;
+  margin: auto;
+  max-width: min(92vw, 32rem);
+  width: 100%;
+  border: 1px solid rgb(51 65 85 / 0.8);
+  border-radius: 1.25rem;
+  background: rgb(15 23 42 / 0.96);
+  color: rgb(241 245 249);
+  padding: 0;
+  box-shadow: 0 25px 60px -12px rgb(0 0 0 / 0.75);
+}
+
+dialog::backdrop {
+  background: rgb(2 6 23 / 0.78);
+  backdrop-filter: blur(6px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}

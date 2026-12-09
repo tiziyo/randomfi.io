@@ -1,0 +1,25 @@
+# Secrets & keys
+*.pem
+.env
+.env.*
+!.env.example
+randomfi_info.md
+
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+html/
+cache/
+artifacts/
+typechain-types/
+coverage/
+*.tsbuildinfo
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
