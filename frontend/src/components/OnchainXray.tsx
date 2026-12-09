@@ -59,7 +59,7 @@ export function OnchainXray({ tokenAddress, lastTxHash, activity }: OnchainXrayP
             아직 참여 기록이 없습니다. 첫 번째 참여자가 되어보세요!
           </p>
         ) : (
-          <ul className="space-y-2">
+          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {activity.map((item) => {
               const tier = TIERS[item.tier];
               return (
@@ -68,8 +68,11 @@ export function OnchainXray({ tokenAddress, lastTxHash, activity }: OnchainXrayP
                   className="flex items-center justify-between rounded-xl border border-slate-800/80 bg-slate-950/60 px-3 py-2 text-xs"
                 >
                   <div className="flex items-center gap-2">
+                    <span className="font-mono-num text-[11px] text-slate-500">
+                      #{item.roundId}회
+                    </span>
                     <span className="font-mono-num font-bold text-white">
-                      #{item.guess.toString().padStart(2, "0")}
+                      {item.guess.toString().padStart(2, "0")}번
                     </span>
                     <span
                       className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${tier.badgeClass}`}

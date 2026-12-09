@@ -248,11 +248,10 @@ export default function App() {
           onResolveCurrent={game.resolveCurrentRound}
         />
 
-        {/* Main 2-Column Arena */}
-        <div className="grid gap-6 lg:grid-cols-12">
-          {/* Left: Today's Active Arena (8 cols) */}
-          <div className="space-y-5 lg:col-span-8">
-            {/* Live Crowd Heatmap */}
+        {/* Main 1-Row Side-by-Side: Live Crowd Heatmap + Number Picker */}
+        <div className="grid items-stretch gap-6 lg:grid-cols-12">
+          {/* Left: Live Crowd Heatmap (6 cols) */}
+          <div className="lg:col-span-6">
             <CrowdHeatmap
               buckets={game.currentRound.buckets}
               selectedGuess={activeGuess}
@@ -261,9 +260,10 @@ export default function App() {
                 if (!game.currentEntry) setGuess(n);
               }}
             />
+          </div>
 
-            {/* Interactive Pick & Submit Card */}
-            <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 sm:p-6">
+          {/* Right: Interactive Pick & Submit Card (6 cols) */}
+          <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 sm:p-6 lg:col-span-6">
               {game.currentEntry ? (
                 <div className="space-y-4 py-4 text-center">
                   <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
@@ -450,17 +450,14 @@ export default function App() {
                 </div>
               )}
             </section>
-          </div>
-
-          {/* Right: Live Activity Feed (4 cols) */}
-          <div className="lg:col-span-4">
-            <OnchainXray
-              tokenAddress={game.tokenAddress}
-              lastTxHash={game.lastTxHash}
-              activity={game.activity}
-            />
-          </div>
         </div>
+
+        {/* Bottom Full-Width: Live Activity Feed */}
+        <OnchainXray
+          tokenAddress={game.tokenAddress}
+          lastTxHash={game.lastTxHash}
+          activity={game.activity}
+        />
       </main>
 
       {/* Hybrid On-Chain Withdraw Modal */}
