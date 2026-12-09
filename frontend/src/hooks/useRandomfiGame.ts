@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { formatUnits } from "viem";
+import { formatUnits, stringToHex } from "viem";
 import {
   useAccount,
   useConnect,
@@ -86,7 +86,7 @@ function setStoredJwt(address: string, token: string | null) {
 }
 
 export function useRandomfiGame() {
-  const { address, isConnected, chain } = useAccount();
+  const { address, isConnected, chain, connector } = useAccount();
   const {
     connect,
     connectors,
@@ -214,10 +214,66 @@ export function useRandomfiGame() {
         throw new Error(nonceData.error || "로그인 Nonce 발급 실패");
       }
 
-      const signature = await signMessageAsync({
-        account: address,
-        message: nonceData.message,
-      });
+      const msg = nonceData.message;
+      let signature: string | null = null;
+
+      // Resilient mobile-compatible personal_sign (handles iOS MetaMaskMobile, Android, & Coinbase Smart Wallet)
+      const isUserRejected = (err: unknown): boolean => {
+        const e = err as { code?: number; message?: string };
+        return (
+          e?.code === 4001 ||
+          Boolean(e?.message && /user rejected|user denied|cancelled|canceled/i.test(e.message))
+        );
+      };
+
+      const provider = (await connector?.getProvider?.().catch(() => null)) as {
+        request?: (args: { method: string; params?: unknown[] }) => Promise<string>;
+      } | null;
+
+      if (provider?.request) {
+        const attempts: Array<() => Promise<string>> = [
+          () =>
+            provider.request!({
+              method: "personal_sign",
+              params: [stringToHex(msg), address.toLowerCase()],
+            }),
+          () =>
+            provider.request!({
+              method: "personal_sign",
+              params: [msg, address],
+            }),
+          () =>
+            provider.request!({
+              method: "personal_sign",
+              params: [address.toLowerCase(), stringToHex(msg)],
+            }),
+        ];
+
+        let lastErr: unknown = null;
+        for (const attempt of attempts) {
+          try {
+            const sig = await attempt();
+            if (typeof sig === "string" && sig.startsWith("0x")) {
+              signature = sig;
+              break;
+            }
+          } catch (err) {
+            if (isUserRejected(err)) throw err;
+            lastErr = err;
+          }
+        }
+
+        if (!signature && lastErr) {
+          // Final fallback via wagmi signMessageAsync
+          signature = await signMessageAsync({ account: address, message: msg });
+        }
+      } else {
+        signature = await signMessageAsync({ account: address, message: msg });
+      }
+
+      if (!signature) {
+        throw new Error("지갑 서명을 받지 못했습니다.");
+      }
       const verifyRes = await fetch(`${API_BASE_URL}/api/auth/verify`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -237,7 +293,7 @@ export function useRandomfiGame() {
     } finally {
       setIsBusy(false);
     }
-  }, [address, handleConnect, signMessageAsync]);
+  }, [address, connector, handleConnect, signMessageAsync]);
 
   const handleDisconnect = useCallback(() => {
     if (address) setStoredJwt(address, null);
