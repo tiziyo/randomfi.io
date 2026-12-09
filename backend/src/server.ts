@@ -9,7 +9,6 @@ import {
   http,
   isAddress,
   parseUnits,
-  verifyMessage,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { base, baseSepolia } from "viem/chains";
@@ -150,14 +149,7 @@ function circularDistance(a: number, b: number): number {
 }
 
 function buildLoginMessage(address: string, nonce: string): string {
-  return [
-    "Randomfi 지갑 로그인 확인 (가스비 0원)",
-    "",
-    `Address: ${address}`,
-    `Nonce: ${nonce}`,
-    "",
-    "이 서명은 본인 지갑 소유권만 확인하며 블록체인 트랜잭션을 발생시키지 않습니다.",
-  ].join("\n");
+  return `RandomFi Sign-In (Gas-Free)\nAddress: ${address}\nNonce: ${nonce}`;
 }
 
 async function start() {
@@ -351,7 +343,8 @@ async function start() {
       }
 
       const message = buildLoginMessage(address, user.auth_nonce);
-      const valid = await verifyMessage({
+      // Supports both standard EOA (MetaMask) and ERC-1271 / ERC-6492 Smart Wallets (Coinbase Smart Wallet)
+      const valid = await publicClient.verifyMessage({
         address,
         message,
         signature: signature as `0x${string}`,

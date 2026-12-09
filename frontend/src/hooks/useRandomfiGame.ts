@@ -214,7 +214,10 @@ export function useRandomfiGame() {
         throw new Error(nonceData.error || "로그인 Nonce 발급 실패");
       }
 
-      const signature = await signMessageAsync({ message: nonceData.message });
+      const signature = await signMessageAsync({
+        account: address,
+        message: nonceData.message,
+      });
       const verifyRes = await fetch(`${API_BASE_URL}/api/auth/verify`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
