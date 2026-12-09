@@ -129,12 +129,21 @@ export default function App() {
                   type="button"
                   onClick={game.claimDailyFaucet}
                   disabled={game.isBusy || !canClaimFaucet}
-                  className="inline-flex items-center gap-1 rounded-xl border border-fuchsia-500/40 bg-fuchsia-500/15 px-2.5 py-1.5 text-xs font-bold text-fuchsia-200 transition hover:bg-fuchsia-500/25 disabled:cursor-not-allowed disabled:opacity-55"
+                  title={
+                    canClaimFaucet
+                      ? `무료 ${formatRfi(game.faucetAmountRfi)} ${TOKEN_SYMBOL} 받기`
+                      : `다음 무료 ${TOKEN_SYMBOL} 충전까지 남은 시간`
+                  }
+                  className="inline-flex items-center gap-1 rounded-xl border border-fuchsia-500/40 bg-fuchsia-500/15 px-2.5 py-1.5 text-xs font-bold text-fuchsia-200 transition hover:bg-fuchsia-500/25 disabled:cursor-not-allowed disabled:opacity-70"
                 >
                   <Gift className="h-3.5 w-3.5 text-fuchsia-300" />
-                  {canClaimFaucet
-                    ? `무료 +${formatRfi(game.faucetAmountRfi)}`
-                    : formatCountdown(faucetCooldownLeft)}
+                  {canClaimFaucet ? (
+                    <span>무료 +{formatRfi(game.faucetAmountRfi)} {TOKEN_SYMBOL}</span>
+                  ) : (
+                    <span className="font-mono-num">
+                      무료충전 {formatCountdown(faucetCooldownLeft)}
+                    </span>
+                  )}
                 </button>
               </>
             )}
