@@ -452,15 +452,10 @@ export default function App() {
             </section>
           </div>
 
-          {/* Right: Dual Balance & On-Chain Status Panel (4 cols) */}
+          {/* Right: Live Activity Feed (4 cols) */}
           <div className="lg:col-span-4">
             <OnchainXray
               tokenAddress={game.tokenAddress}
-              onchainWithdrawEnabled={game.onchainWithdrawEnabled}
-              chainName={game.targetChain.name}
-              totalPoolRfi={game.currentRound.totalPoolRfi}
-              dbBalance={game.dbBalance}
-              walletBalance={game.walletBalance}
               lastTxHash={game.lastTxHash}
               activity={game.activity}
             />
