@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Coins,
   Dices,
+  Download,
   Flame,
   Gift,
   KeyRound,
@@ -12,6 +13,7 @@ import {
   Trophy,
   Wallet,
 } from "lucide-react";
+import { BrandKitModal } from "./components/BrandKitModal";
 import { CrowdHeatmap } from "./components/CrowdHeatmap";
 import { OnchainXray } from "./components/OnchainXray";
 import { RoundCompareBoard } from "./components/RoundCompareBoard";
@@ -40,6 +42,7 @@ export default function App() {
   const [guess, setGuess] = useState<number>(42);
   const [tier, setTier] = useState<TierId>(1);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [brandKitOpen, setBrandKitOpen] = useState(false);
   const [nowSec, setNowSec] = useState<number>(() => Math.floor(Date.now() / 1000));
 
   useEffect(() => {
@@ -81,12 +84,14 @@ export default function App() {
       <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 shadow-lg shadow-blue-500/25">
-              <Dices className="h-5 w-5 text-white" />
-            </div>
+            <img
+              src="/brand/randomfi-logo-192.png"
+              alt="RandomFi Logo"
+              className="h-10 w-10 rounded-xl shadow-lg shadow-blue-500/20 ring-1 ring-blue-400/30"
+            />
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-lg font-extrabold tracking-tight text-white">Randomfi</span>
+                <span className="text-lg font-extrabold tracking-tight text-white">RandomFi</span>
                 <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 text-[10px] font-semibold text-blue-300">
                   BASE · {TOKEN_SYMBOL}
                 </span>
@@ -475,8 +480,24 @@ export default function App() {
         onRefundExpired={game.refundExpiredWithdrawal}
       />
 
+      {/* Brand Logo Download Modal */}
+      <BrandKitModal open={brandKitOpen} onClose={() => setBrandKitOpen(false)} />
+
       <footer className="mt-10 border-t border-slate-900 py-6 text-center text-xs text-slate-500">
-        Randomfi · Hybrid Web2.5 Arena on Base · Gas-Free Play + EIP-712 On-Chain {TOKEN_SYMBOL} Claim
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-4 px-4">
+          <span>
+            RandomFi · Hybrid Web2.5 Arena on Base · Gas-Free Play + EIP-712 On-Chain {TOKEN_SYMBOL}{" "}
+            Claim
+          </span>
+          <button
+            type="button"
+            onClick={() => setBrandKitOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:border-blue-500/50 hover:text-white"
+          >
+            <Download className="h-3.5 w-3.5 text-blue-400" />
+            로고 다운로드 (Brand Kit)
+          </button>
+        </div>
       </footer>
     </div>
   );
