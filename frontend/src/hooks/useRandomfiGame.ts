@@ -11,6 +11,7 @@ import {
 } from "wagmi";
 import { randomfiTokenAbi } from "../abi/randomfiTokenAbi";
 import { API_BASE_URL, ENV_TOKEN_ADDRESS, targetChain } from "../config/wagmi";
+import { PastRoundItem } from "../components/RoundHistoryModal";
 import { WithdrawalItem } from "../components/WithdrawModal";
 import {
   ActivityItem,
@@ -94,6 +95,8 @@ export function useRandomfiGame() {
 
   const [jwtToken, setJwtToken] = useState<string | null>(() => getStoredJwt(address));
   const [apiState, setApiState] = useState<ApiStateResponse | null>(null);
+  const [pastRounds, setPastRounds] = useState<PastRoundItem[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [lastTxHash, setLastTxHash] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -296,27 +299,50 @@ export function useRandomfiGame() {
     }
   }, [jwtToken, fetchState]);
 
-  const claimPreviousReward = useCallback(async () => {
-    setErrorMessage(null);
-    if (!isAuthenticated) {
-      await handleSignIn();
-      return;
-    }
-    setIsBusy(true);
+  const fetchRoundHistory = useCallback(async () => {
+    setLoadingHistory(true);
     try {
-      const data = await authedPost<{ roundId: number; reward: number }>("/api/claim-reward", {
-        roundId: apiState?.previousRound?.roundId,
-      });
-      setStatusMessage(
-        `Round #${data.roundId} 당첨금 ${formatRfi(data.reward)} ${TOKEN_SYMBOL}가 Randomfi DB 잔액에 적립되었습니다! (가스비 0원)`
-      );
-      await fetchState();
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "보상 수령 실패");
+      const headers: Record<string, string> = {};
+      if (jwtToken) headers.Authorization = `Bearer ${jwtToken}`;
+      const res = await fetch(`${API_BASE_URL}/api/rounds/history?limit=30`, { headers });
+      if (!res.ok) return;
+      const data = (await res.json()) as { rounds?: PastRoundItem[] };
+      setPastRounds(data.rounds ?? []);
+    } catch {
+      // ignore network error
     } finally {
-      setIsBusy(false);
+      setLoadingHistory(false);
     }
-  }, [isAuthenticated, handleSignIn, authedPost, apiState?.previousRound?.roundId, fetchState]);
+  }, [jwtToken]);
+
+  const claimRewardForRound = useCallback(
+    async (roundId?: number) => {
+      setErrorMessage(null);
+      if (!isAuthenticated) {
+        await handleSignIn();
+        return;
+      }
+      setIsBusy(true);
+      try {
+        const data = await authedPost<{ roundId: number; reward: number }>("/api/claim-reward", {
+          roundId: roundId ?? apiState?.previousRound?.roundId,
+        });
+        setStatusMessage(
+          `제 ${data.roundId}회 당첨금 ${formatRfi(data.reward)} ${TOKEN_SYMBOL}가 Randomfi DB 잔액에 적립되었습니다! (가스비 0원)`
+        );
+        await Promise.all([fetchState(), fetchRoundHistory()]);
+      } catch (err) {
+        setErrorMessage(err instanceof Error ? err.message : "보상 수령 실패");
+      } finally {
+        setIsBusy(false);
+      }
+    },
+    [isAuthenticated, handleSignIn, authedPost, apiState?.previousRound?.roundId, fetchState, fetchRoundHistory]
+  );
+
+  const claimPreviousReward = useCallback(async () => {
+    await claimRewardForRound(apiState?.previousRound?.roundId);
+  }, [claimRewardForRound, apiState?.previousRound?.roundId]);
 
   // ---- Hybrid On-Chain Withdrawal (EIP-712 Voucher -> Base ERC-20 Mint) ----
   const executeVoucherOnChain = useCallback(
@@ -459,6 +485,8 @@ export function useRandomfiGame() {
     totalWins: apiState?.user?.totalWins ?? 0,
     withdrawals: apiState?.user?.withdrawals ?? [],
     activity: apiState?.activity ?? [],
+    pastRounds,
+    loadingHistory,
     lastTxHash,
     statusMessage,
     errorMessage,
@@ -469,6 +497,8 @@ export function useRandomfiGame() {
     claimDailyFaucet,
     enterRound,
     claimPreviousReward,
+    claimRewardForRound,
+    fetchRoundHistory,
     resolveCurrentRound,
     withdrawToWallet,
     retryPendingWithdrawal,

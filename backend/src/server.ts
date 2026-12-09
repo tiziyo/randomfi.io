@@ -561,6 +561,62 @@ async function start() {
     res.json({ ok: true, resolvedRound: formatRound(resolved) });
   });
 
+  app.get("/api/rounds/history", optionalAuth, (req: AuthedRequest, res) => {
+    const rawLimit = Number(req.query.limit || "30");
+    const limit = Math.min(100, Math.max(1, Number.isFinite(rawLimit) ? rawLimit : 30));
+
+    const rows = database.queryAll<RoundRow>(
+      "SELECT * FROM rounds WHERE resolved = 1 ORDER BY round_id DESC LIMIT ?",
+      [limit]
+    );
+
+    const history = rows.map((r) => {
+      let userEntry = null;
+      let isHit = false;
+      let rewardRfi = 0;
+
+      if (req.walletAddress) {
+        const e = database.queryOne<EntryRow>(
+          "SELECT * FROM entries WHERE round_id = ? AND wallet_address = ?",
+          [r.round_id, req.walletAddress]
+        );
+        if (e) {
+          const dist = circularDistance(Number(e.guess), Number(r.winning_number));
+          const tol = TIER_TOLERANCE[Number(e.tier)] ?? 20;
+          isHit = dist <= tol && Number(r.total_winning_weight) > 0;
+          if (isHit) {
+            const weight = TIER_WEIGHT[Number(e.tier)] ?? 1;
+            rewardRfi = Number(
+              ((Number(r.total_pool) * weight) / Number(r.total_winning_weight)).toFixed(4)
+            );
+          }
+          userEntry = {
+            guess: Number(e.guess),
+            tier: Number(e.tier),
+            claimed: Boolean(e.claimed),
+            dist,
+            isHit,
+            rewardRfi,
+          };
+        }
+      }
+
+      return {
+        roundId: Number(r.round_id),
+        startTime: Number(r.start_time),
+        endTime: Number(r.end_time),
+        totalPoolRfi: Number(r.total_pool),
+        rolledInRfi: Number(r.rolled_in),
+        totalParticipants: Number(r.total_participants),
+        winningNumber: Number(r.winning_number),
+        rolledOver: Boolean(r.rolled_over),
+        userEntry,
+      };
+    });
+
+    res.json({ ok: true, rounds: history });
+  });
+
   app.post("/api/claim-reward", requireAuth, (req: AuthedRequest, res) => {
     const address = req.walletAddress!;
     const current = getCurrentRound();

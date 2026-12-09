@@ -1,4 +1,4 @@
-import { Award, CheckCircle2, Clock, Sparkles, TrendingUp } from "lucide-react";
+import { Award, CheckCircle2, Clock, History, Sparkles, TrendingUp } from "lucide-react";
 import {
   PlayerEntryView,
   RoundView,
@@ -19,6 +19,7 @@ interface RoundCompareBoardProps {
   isBusy: boolean;
   onClaimPrevious: () => Promise<void>;
   onResolveCurrent: () => Promise<void>;
+  onOpenHistory: () => void;
 }
 
 function formatCountdown(secondsLeft: number): string {
@@ -49,6 +50,7 @@ export function RoundCompareBoard({
   isBusy,
   onClaimPrevious,
   onResolveCurrent,
+  onOpenHistory,
 }: RoundCompareBoardProps) {
   const prevDist =
     previousRound && previousEntry
@@ -65,10 +67,10 @@ export function RoundCompareBoard({
   return (
     <section aria-label="이전 회차 및 현재 진행 중 회차 현황" className="space-y-3">
       {/* Row 1: Previous Completed Round */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 sm:p-5">
+      <div className="glass-card rounded-2xl p-4 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-2 text-xs font-bold text-slate-300">
-            <span className="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-800 px-2.5 py-0.5 text-[11px] text-slate-300">
+            <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-slate-800/80 px-2.5 py-0.5 text-[11px] text-slate-200">
               <Sparkles className="h-3 w-3 text-blue-400" />
               이전 회차 결과
             </span>
@@ -79,9 +81,14 @@ export function RoundCompareBoard({
               </span>
             )}
           </div>
-          {previousRound && (
-            <span className="text-[11px] text-slate-500">추첨 완료 · 결과 확정</span>
-          )}
+          <button
+            type="button"
+            onClick={onOpenHistory}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-slate-800/70 px-2.5 py-1 text-[11px] font-semibold text-slate-300 transition hover:border-blue-400/50 hover:text-white"
+          >
+            <History className="h-3.5 w-3.5 text-blue-400" />
+            전체 과거 회차 보기
+          </button>
         </div>
 
         {previousRound && previousRound.resolved ? (
@@ -182,7 +189,7 @@ export function RoundCompareBoard({
       </div>
 
       {/* Row 2: Current Active Round (Identical 6-column Lottery Layout) */}
-      <div className="rounded-2xl border border-blue-500/40 bg-gradient-to-br from-slate-900 via-slate-900 to-blue-950/35 p-4 shadow-lg shadow-blue-950/25 sm:p-5">
+      <div className="glass-card-active rounded-2xl p-4 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-2 text-xs font-bold text-blue-200">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">

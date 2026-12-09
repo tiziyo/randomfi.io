@@ -38,7 +38,7 @@ export function OnchainXray({ tokenAddress, lastTxHash, activity }: OnchainXrayP
   return (
     <aside className="space-y-4">
       {/* Live Activity Feed */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5">
+      <div className="glass-card rounded-2xl p-4 sm:p-5">
         <div className="mb-3 flex items-center justify-between">
           <h3 className="flex items-center gap-2 text-sm font-bold text-white">
             <Activity className="h-4 w-4 text-emerald-400" />
