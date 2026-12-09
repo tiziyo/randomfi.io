@@ -25,6 +25,13 @@ export const randomfiTokenAbi = [
   },
   {
     type: "function",
+    name: "usedNonces",
+    stateMutability: "view",
+    inputs: [{ name: "", type: "uint256" }],
+    outputs: [{ name: "", type: "bool" }],
+  },
+  {
+    type: "function",
     name: "faucetAmount",
     stateMutability: "view",
     inputs: [],
@@ -59,6 +66,18 @@ export const randomfiTokenAbi = [
     name: "claimDailyFaucet",
     stateMutability: "nonpayable",
     inputs: [],
+    outputs: [],
+  },
+  {
+    type: "function",
+    name: "claimWithSignature",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "amount", type: "uint256" },
+      { name: "nonce", type: "uint256" },
+      { name: "deadline", type: "uint256" },
+      { name: "signature", type: "bytes" },
+    ],
     outputs: [],
   },
 ] as const;

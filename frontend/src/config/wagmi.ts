@@ -7,11 +7,11 @@ export const TARGET_CHAIN_KEY =
 
 export const targetChain = TARGET_CHAIN_KEY === "base" ? base : baseSepolia;
 
-export const CONTRACT_ADDRESS = (import.meta.env.VITE_CONTRACT_ADDRESS || "").trim() as
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").trim();
+
+export const ENV_TOKEN_ADDRESS = (import.meta.env.VITE_TOKEN_ADDRESS || "").trim() as
   | `0x${string}`
   | "";
-
-export const IS_LIVE_CONTRACT = /^0x[a-fA-F0-9]{40}$/.test(CONTRACT_ADDRESS);
 
 export const EXPLORER_BASE_URL =
   TARGET_CHAIN_KEY === "base" ? "https://basescan.org" : "https://sepolia.basescan.org";

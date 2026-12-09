@@ -12,6 +12,10 @@ node_modules/
 dist/
 build/
 html/
+data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
 cache/
 artifacts/
 typechain-types/

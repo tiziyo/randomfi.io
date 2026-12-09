@@ -1,19 +1,21 @@
 import { useEffect, useState } from "react";
 import {
   AlertTriangle,
+  ArrowRightLeft,
   CheckCircle2,
   Clock,
   Coins,
   Dices,
   Flame,
   Gift,
-  RefreshCw,
+  KeyRound,
   Sparkles,
   Trophy,
   Wallet,
 } from "lucide-react";
 import { CrowdHeatmap } from "./components/CrowdHeatmap";
 import { OnchainXray } from "./components/OnchainXray";
+import { WithdrawModal } from "./components/WithdrawModal";
 import { YesterdayRevealCard } from "./components/YesterdayRevealCard";
 import { useRandomfiGame } from "./hooks/useRandomfiGame";
 import {
@@ -38,6 +40,7 @@ export default function App() {
 
   const [guess, setGuess] = useState<number>(42);
   const [tier, setTier] = useState<TierId>(1);
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [nowSec, setNowSec] = useState<number>(() => Math.floor(Date.now() / 1000));
 
   useEffect(() => {
@@ -90,62 +93,80 @@ export default function App() {
                 </span>
               </div>
               <p className="hidden text-xs text-slate-400 sm:block">
-                하루 2분 · 무료 {TOKEN_SYMBOL} 토큰 데일리 온체인 아레나
+                평소엔 가스비 0원 · 원할 때 내 지갑으로 출금
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-            {/* RFI Balance Pill */}
-            <div className="flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-300">
-              <Coins className="h-3.5 w-3.5" />
-              <span className="font-mono-num">{formatRfi(game.rfiBalance)}</span>
-              <span>{TOKEN_SYMBOL}</span>
-            </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Dual Balance Display: Randomfi DB vs Base On-Chain Wallet */}
+            {game.isAuthenticated && (
+              <>
+                <div
+                  title="Randomfi DB 잔액 (무료 게임용 · 가스비 0원)"
+                  className="flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-bold text-emerald-300"
+                >
+                  <Coins className="h-3.5 w-3.5" />
+                  <span className="text-[10px] text-emerald-200/80">DB</span>
+                  <span className="font-mono-num">{formatRfi(game.dbBalance)}</span>
+                </div>
 
-            {/* Free Daily RFI Faucet Button */}
-            <button
-              type="button"
-              onClick={game.claimDailyFaucet}
-              disabled={game.isBusy || !canClaimFaucet}
-              title={
-                canClaimFaucet
-                  ? `하루 1회 무료 ${game.faucetAmountRfi} ${TOKEN_SYMBOL} 수령`
-                  : `다음 무료 수령까지 ${formatCountdown(faucetCooldownLeft)}`
-              }
-              className="inline-flex items-center gap-1.5 rounded-xl border border-fuchsia-500/40 bg-fuchsia-500/15 px-3 py-1.5 text-xs font-bold text-fuchsia-200 transition hover:bg-fuchsia-500/25 disabled:cursor-not-allowed disabled:opacity-55"
-            >
-              <Gift className="h-3.5 w-3.5 text-fuchsia-300" />
-              {canClaimFaucet
-                ? `무료 +${formatRfi(game.faucetAmountRfi)} ${TOKEN_SYMBOL}`
-                : formatCountdown(faucetCooldownLeft)}
-            </button>
+                <button
+                  type="button"
+                  onClick={() => setWithdrawOpen(true)}
+                  title="Base 온체인 내 지갑 잔액 (클릭하여 DB → 지갑 출금)"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-blue-500/40 bg-blue-500/15 px-2.5 py-1.5 text-xs font-bold text-blue-200 transition hover:bg-blue-500/25"
+                >
+                  <ArrowRightLeft className="h-3.5 w-3.5 text-blue-300" />
+                  <span className="text-[10px] text-blue-200/80">지갑</span>
+                  <span className="font-mono-num">{formatRfi(game.walletBalance)}</span>
+                  <span className="hidden rounded bg-blue-500/30 px-1.5 py-0.5 text-[10px] sm:inline">
+                    옮기기
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={game.claimDailyFaucet}
+                  disabled={game.isBusy || !canClaimFaucet}
+                  className="inline-flex items-center gap-1 rounded-xl border border-fuchsia-500/40 bg-fuchsia-500/15 px-2.5 py-1.5 text-xs font-bold text-fuchsia-200 transition hover:bg-fuchsia-500/25 disabled:cursor-not-allowed disabled:opacity-55"
+                >
+                  <Gift className="h-3.5 w-3.5 text-fuchsia-300" />
+                  {canClaimFaucet
+                    ? `무료 +${formatRfi(game.faucetAmountRfi)}`
+                    : formatCountdown(faucetCooldownLeft)}
+                </button>
+              </>
+            )}
 
             {/* Streak pill */}
-            <div
-              title={`최고 연속 기록: ${game.bestStreak}일`}
-              className="hidden items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-bold text-amber-300 md:flex"
-            >
-              <Flame className="h-3.5 w-3.5" />
-              <span className="font-mono-num">{game.currentStreak}</span>
-              <span>일 연속</span>
-            </div>
+            {game.isAuthenticated && (
+              <div
+                title={`최고 연속 기록: ${game.bestStreak}일`}
+                className="hidden items-center gap-1 rounded-xl border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-xs font-bold text-amber-300 lg:flex"
+              >
+                <Flame className="h-3.5 w-3.5" />
+                <span className="font-mono-num">{game.currentStreak}</span>
+              </div>
+            )}
 
-            {/* Wallet button */}
+            {/* Wallet Connect / Free Sign-In */}
             {game.isConnected && game.address ? (
               <div className="flex items-center gap-2">
-                {game.isWrongNetwork && (
+                {!game.isAuthenticated && (
                   <button
                     type="button"
-                    onClick={game.handleSwitchNetwork}
-                    className="rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-amber-400"
+                    onClick={game.handleSignIn}
+                    disabled={game.isBusy}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-1.5 text-xs font-extrabold text-slate-950 shadow-md shadow-emerald-500/20 transition hover:bg-emerald-400 disabled:opacity-60"
                   >
-                    {game.targetChain.name} 전환
+                    <KeyRound className="h-3.5 w-3.5" />
+                    무료 서명 로그인
                   </button>
                 )}
                 <button
                   type="button"
-                  onClick={() => game.handleDisconnect()}
+                  onClick={game.handleDisconnect}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 font-mono-num text-xs font-semibold text-slate-200 transition hover:border-slate-500"
                 >
                   <span className="h-2 w-2 rounded-full bg-emerald-400" />
@@ -168,36 +189,26 @@ export default function App() {
       </header>
 
       <main className="relative mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
-        {/* Sandbox / Preview Mode Banner */}
-        {!game.isLiveContract && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+        {/* Onboarding banner for connected-but-unsigned or disconnected users */}
+        {!game.isAuthenticated && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-500/30 bg-blue-500/10 px-4 py-3.5 text-xs text-blue-100">
             <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 shrink-0 text-amber-300" />
+              <Sparkles className="h-4 w-4 shrink-0 text-blue-300" />
               <span>
-                <strong>RFI ERC-20 미리보기 모드</strong>로 실행 중입니다. 상단에서{" "}
-                <strong>무료 +100 RFI</strong>를 받아 어제 결과 열기·보상 수령·오늘 참여·정산까지 전체
-                게임 루프를 체험해 보세요. (<code className="text-amber-100">VITE_CONTRACT_ADDRESS</code>{" "}
-                설정 시 실제 Base 컨트랙트와 즉시 연동)
+                <strong>ETH가 0원이어도 바로 시작할 수 있습니다!</strong> 지갑 연결 후{" "}
+                <strong>무료 서명 로그인(가스비 0원)</strong>을 하면 매일 무료{" "}
+                <strong>+{formatRfi(game.faucetAmountRfi)} {TOKEN_SYMBOL}</strong>를 받아 게임하고,
+                원할 때 내 Base 지갑으로 출금할 수 있습니다.
               </span>
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={game.resolveCurrentRound}
-                disabled={game.isBusy}
-                className="rounded-lg bg-amber-400/20 px-2.5 py-1.5 font-semibold text-amber-200 ring-1 ring-amber-400/40 transition hover:bg-amber-400/30"
-              >
-                라운드 마감 체험하기
-              </button>
-              <button
-                type="button"
-                onClick={game.resetSandbox}
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-900/70 px-2.5 py-1.5 text-slate-300 ring-1 ring-slate-700 transition hover:text-white"
-              >
-                <RefreshCw className="h-3 w-3" />
-                초기화
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={game.isConnected ? game.handleSignIn : game.handleConnect}
+              disabled={game.isBusy || game.isConnecting}
+              className="rounded-xl bg-blue-500 px-4 py-2 text-xs font-extrabold text-white shadow-md shadow-blue-500/25 transition hover:bg-blue-400 disabled:opacity-60"
+            >
+              {game.isConnected ? "무료 서명 로그인 (가스비 0원)" : "지갑 연결하고 시작하기"}
+            </button>
           </div>
         )}
 
@@ -303,7 +314,8 @@ export default function App() {
                       Round #{game.currentRound.roundId} 참여 완료!
                     </h2>
                     <p className="mt-1 text-sm text-slate-400">
-                      내 선택이 블록체인에 안전하게 기록되었습니다. 내일 결과를 확인하러 다시 와주세요!
+                      내 선택이 기록되었습니다. 라운드 마감 후 결과를 확인하고 당첨된 {TOKEN_SYMBOL}를
+                      원할 때 내 지갑으로 옮겨보세요!
                     </p>
                   </div>
                   <div className="mx-auto inline-flex flex-wrap items-center justify-center gap-4 rounded-2xl border border-slate-700 bg-slate-950 px-6 py-3">
@@ -336,7 +348,7 @@ export default function App() {
                         disabled={game.isBusy}
                         className="rounded-xl bg-amber-500 px-6 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-400 disabled:opacity-60"
                       >
-                        {game.isBusy ? "정산 실행 중..." : "라운드 마감 정산하기 (Permissionless)"}
+                        {game.isBusy ? "정산 실행 중..." : "라운드 마감 정산하기 (무료)"}
                       </button>
                     </div>
                   )}
@@ -445,9 +457,9 @@ export default function App() {
                         #{guess.toString().padStart(2, "0")}
                       </strong>{" "}
                       · <strong className="text-white">{selectedTierMeta.name}</strong> (±
-                      {selectedTierMeta.tolerance}) · 참가비{" "}
+                      {selectedTierMeta.tolerance}) · DB 참가비{" "}
                       <strong className="font-mono-num text-emerald-300">
-                        {formatRfi(game.entryFeeRfi)} {TOKEN_SYMBOL}
+                        {formatRfi(game.entryFeeRfi)} {TOKEN_SYMBOL} (가스비 0원)
                       </strong>
                     </div>
 
@@ -458,16 +470,7 @@ export default function App() {
                         disabled={game.isBusy}
                         className="rounded-xl bg-amber-500 px-6 py-3.5 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-400 disabled:opacity-60"
                       >
-                        {game.isBusy ? "정산 실행 중..." : "라운드 마감 정산하기 (Permissionless)"}
-                      </button>
-                    ) : game.needsApproval ? (
-                      <button
-                        type="button"
-                        onClick={game.approveRfi}
-                        disabled={game.isBusy}
-                        className="rounded-xl bg-fuchsia-500 px-6 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-fuchsia-500/25 transition hover:bg-fuchsia-400 disabled:opacity-60"
-                      >
-                        {game.isBusy ? "승인 처리 중..." : `1단계: ${TOKEN_SYMBOL} 사용 승인 (최초 1회)`}
+                        {game.isBusy ? "정산 실행 중..." : "라운드 마감 정산하기 (무료)"}
                       </button>
                     ) : (
                       <button
@@ -477,8 +480,10 @@ export default function App() {
                         className="rounded-xl bg-gradient-to-r from-blue-500 to-indigo-500 px-6 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-blue-500/25 transition hover:from-blue-400 hover:to-indigo-400 active:scale-[0.99] disabled:opacity-60"
                       >
                         {game.isBusy
-                          ? "블록체인 기록 중..."
-                          : `오늘의 선택 기록하기 (${formatRfi(game.entryFeeRfi)} ${TOKEN_SYMBOL})`}
+                          ? "처리 중..."
+                          : !game.isAuthenticated
+                            ? "지갑 로그인 후 무료 참여하기"
+                            : `오늘의 선택 기록하기 (${formatRfi(game.entryFeeRfi)} ${TOKEN_SYMBOL})`}
                       </button>
                     )}
                   </div>
@@ -487,14 +492,15 @@ export default function App() {
             </section>
           </div>
 
-          {/* Right: On-Chain X-Ray Transparency Panel (4 cols) */}
+          {/* Right: Dual Balance & On-Chain Status Panel (4 cols) */}
           <div className="lg:col-span-4">
             <OnchainXray
-              isLiveContract={game.isLiveContract}
-              contractAddress={game.contractAddress}
               tokenAddress={game.tokenAddress}
+              onchainWithdrawEnabled={game.onchainWithdrawEnabled}
               chainName={game.targetChain.name}
               totalPoolRfi={game.currentRound.totalPoolRfi}
+              dbBalance={game.dbBalance}
+              walletBalance={game.walletBalance}
               lastTxHash={game.lastTxHash}
               activity={game.activity}
             />
@@ -502,8 +508,23 @@ export default function App() {
         </div>
       </main>
 
+      {/* Hybrid On-Chain Withdraw Modal */}
+      <WithdrawModal
+        open={withdrawOpen}
+        onClose={() => setWithdrawOpen(false)}
+        dbBalance={game.dbBalance}
+        walletBalance={game.walletBalance}
+        minWithdrawRfi={game.minWithdrawRfi}
+        onchainWithdrawEnabled={game.onchainWithdrawEnabled}
+        isBusy={game.isBusy}
+        withdrawals={game.withdrawals}
+        onRequestWithdraw={game.withdrawToWallet}
+        onRetryWithdraw={game.retryPendingWithdrawal}
+        onRefundExpired={game.refundExpiredWithdrawal}
+      />
+
       <footer className="mt-10 border-t border-slate-900 py-6 text-center text-xs text-slate-500">
-        Randomfi · Built on Base · Powered by {TOKEN_SYMBOL} ERC-20 Token
+        Randomfi · Hybrid Web2.5 Arena on Base · Gas-Free Play + EIP-712 On-Chain {TOKEN_SYMBOL} Claim
       </footer>
     </div>
   );
